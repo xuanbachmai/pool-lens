@@ -31,6 +31,7 @@ LP.screener = (function () {
     group: 'any',
     stablecoin: false,
     noIlRisk: false,
+    clearsBleed: false,
     excludeOutliers: true,
     minTvl: 1e6,
     minApy: 0,
@@ -139,6 +140,13 @@ LP.screener = (function () {
     status.textContent = 'Loading ~17,000 pools from DefiLlama (about 2.4 MB)…';
     try {
       await LP.llama.load();
+      /*
+       * The volatility table is optional furniture: it enriches a column and enables one
+       * filter, and the screener is fully usable without it. So it is awaited but never
+       * allowed to throw -- a failed fetch leaves the column showing dashes rather than
+       * taking the whole page down with it.
+       */
+      await LP.vol.fetchInto('data/token-vol.json');
       state.loaded = true;
       status.textContent = '';
       buildChainFilter();
@@ -150,6 +158,7 @@ LP.screener = (function () {
         markGatedControls();
       });
       wire();
+      markBleedAvailability();
       if (fromLink) syncControls();
       draw();
     } catch (e) {
@@ -201,6 +210,7 @@ LP.screener = (function () {
     tvl: 'minTvl', apy: 'minApy', rw: 'maxRewardShare',
     cf: 'minConfidence', vrn: 'minVr', vrx: 'maxVr',
     st: 'stablecoin', nil: 'noIlRisk', ox: 'excludeOutliers', n: 'limit',
+    cb: 'clearsBleed',
     cat: 'category', gr: 'group'
   };
   const DEFAULTS = {
@@ -208,6 +218,7 @@ LP.screener = (function () {
     minTvl: 1e6, minApy: 0, maxRewardShare: null,
     minConfidence: 0, minVr: 0, maxVr: 0,
     stablecoin: false, noIlRisk: false, excludeOutliers: true, limit: 60,
+    clearsBleed: false,
     category: 'any', group: 'any'
   };
 
@@ -315,6 +326,7 @@ LP.screener = (function () {
         <td class="num ${p.vr !== null && p.vr >= 0.25 && p.vr <= 5 ? 'up' : ''}">${
           p.vr === null ? '<span class="muted">n/a</span>' : u.ratio(p.vr, 2)}</td>
         <td class="num">${u.usd(p.tvlUsd)}</td>
+        <td class="num">${edgeCell(p)}</td>
         <td>
           <span class="pill ${p.exposure === 'single' ? 'good' : ''}">${esc(p.exposure || '?')}</span>
           ${p.stablecoin ? '<span class="pill">stable</span>' : ''}
@@ -367,6 +379,61 @@ LP.screener = (function () {
       </div>`;
   }
 
+  /*
+    * Fee income against the arbitrage bleed, for pools whose pair can be priced.
+    * A dash means "we do not know", which is a different thing from zero and is why nothing is
+    * substituted for it -- about three quarters of pools by count have no price history for one
+    * side, and inventing a volatility for them would quietly rank them against measured ones.
+    */
+  function edgeCell(p) {
+    if (!LP.vol || !LP.vol.ready()) return '<span class="muted">—</span>';
+    const e = LP.vol.assess(p);
+    if (!e || e.netApr === null) {
+      return '<span class="muted" title="No price history for at least one side of this pair.">—</span>';
+    }
+    const cls = e.verdict === 'good' ? 'up' : (e.verdict === 'bad' ? 'down' : '');
+    const tip = e.symbols.join('/') + ' has run at ' + U().pct(e.sigma * 100, 0) +
+      ' annualised over ' + e.days + ' days, which costs about ' + U().pct(e.lvrApr, 2) +
+      ' a year in arbitrage. This pool earns ' + U().pct(e.feeApr, 2) + ' in swap fees.';
+    const ratio = e.negligible
+      ? '<div class="sc-sub muted">bleed negligible</div>'
+      : (e.ratio === null ? ''
+         : '<div class="sc-sub">' + U().ratio(e.ratio, 2) + '× its bleed</div>');
+    return '<span class="' + cls + '" title="' + esc(tip) + '">' +
+      (e.netApr >= 0 ? '+' : '') + U().pct(e.netApr, 1) + '</span>' + ratio;
+  }
+
+  /* Say plainly when the bleed column cannot work, instead of offering a filter that
+     silently matches nothing. */
+  function markBleedAvailability() {
+    const box = $('scBleed');
+    if (!box) return;
+    const note = document.getElementById('scBleedNote');
+    if (LP.vol && LP.vol.ready()) {
+      const c = LP.vol.coverage();
+      if (note) {
+        const age = LP.vol.ageDays();
+        let txt = 'Priced from ' + LP.vol.tokenCount() + ' tokens over ' +
+          LP.vol.windowDays() + ' days to ' + LP.vol.asOf() +
+          (c ? ', covering ' + c.tvlPct + '% of dual-sided TVL' : '') + '.';
+        if (LP.vol.isStale()) {
+          txt += ' That is ' + (age === null ? 'of unknown age' : age + ' days old') +
+            ', so these volatilities describe a market that has had time to move. ' +
+            'Treat the column as indicative until the table refreshes.';
+          note.className = 'fineprint warn';
+        } else {
+          note.className = 'fineprint';
+        }
+        note.textContent = txt;
+      }
+      return;
+    }
+    box.checked = false;
+    box.disabled = true;
+    state.clearsBleed = false;
+    if (note) note.textContent = 'The volatility table did not load, so this column is blank.';
+  }
+
   function metric(label, value, sub, cls) {
     return `<div class="metric ${cls || ''}">
       <span class="m-label">${label}</span>
@@ -417,6 +484,7 @@ LP.screener = (function () {
     });
     on('scStable', 'change', () => { state.stablecoin = $('scStable').checked; draw(); });
     on('scNoIl', 'change', () => { state.noIlRisk = $('scNoIl').checked; draw(); });
+    on('scBleed', 'change', () => { state.clearsBleed = $('scBleed').checked; draw(); });
     on('scOutliers', 'change', () => { state.excludeOutliers = $('scOutliers').checked; draw(); });
     on('scSearch', 'input', () => { state.search = $('scSearch').value; draw(); });
 
@@ -550,6 +618,7 @@ LP.screener = (function () {
     $('scSearch').value = state.search;
     $('scStable').checked = state.stablecoin;
     $('scNoIl').checked = state.noIlRisk;
+    const cb = $('scBleed'); if (cb) cb.checked = state.clearsBleed;
     $('scOutliers').checked = state.excludeOutliers;
     $('scApy').value = state.minApy;
     $('scApyV').textContent = state.minApy + '%';
@@ -577,7 +646,10 @@ LP.screener = (function () {
     const rows = LP.llama.screen(Object.assign({}, state, { limit: null }));
     const head = ['symbol', 'project', 'chain', 'meta', 'exposure', 'apy', 'apyBase',
       'apyReward', 'emissionsShare', 'confidence', 'vr', 'tvlUsd', 'sigma', 'days',
-      'stablecoin', 'ilRisk', 'outlier'];
+      'stablecoin', 'ilRisk', 'outlier',
+      // Blank on any pool whose pair has no price history, never zero -- a spreadsheet will
+      // happily average a zero and quietly rank unpriceable pools as costless.
+      'pairVol', 'lvrApr', 'netOfBleed'];
     const cell = (v) => {
       if (v === null || v === undefined) return '';
       const s = String(v);
@@ -586,13 +658,17 @@ LP.screener = (function () {
     const lines = [head.join(',')];
     for (const p of rows) {
       const share = LP.llama.rewardShare(p);
+      const e = (LP.vol && LP.vol.ready()) ? LP.vol.assess(p) : null;
       lines.push([p.symbol, p.project, p.chain, p.meta, p.exposure,
         p.apy, p.apyBase, p.apyReward,
         share === null ? '' : share.toFixed(4),
         p.confidence === null ? '' : Math.round(p.confidence),
         p.vr === null ? '' : p.vr.toFixed(4),
         Math.round(p.tvlUsd), p.sigma, p.count,
-        p.stablecoin ? 'yes' : 'no', p.ilRisk, p.outlier ? 'yes' : 'no'
+        p.stablecoin ? 'yes' : 'no', p.ilRisk, p.outlier ? 'yes' : 'no',
+        e === null || e.netApr === null ? '' : (e.sigma * 100).toFixed(1),
+        e === null || e.netApr === null ? '' : e.lvrApr.toFixed(3),
+        e === null || e.netApr === null ? '' : e.netApr.toFixed(3)
       ].map(cell).join(','));
     }
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
@@ -605,7 +681,7 @@ LP.screener = (function () {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
-  return { init, draw, syncControls, exportCsv, shareLink, state };
+  return { init, draw, syncControls, exportCsv, shareLink, state, markBleedAvailability };
 })();
 
 document.addEventListener('DOMContentLoaded', LP.screener.init);

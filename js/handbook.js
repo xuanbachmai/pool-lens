@@ -39,7 +39,7 @@ LP.handbook = (function () {
                  'strategy', 'emissions', 'profit', 'execution', 'whatif', 'flags',
                  'provenance'] },
     { title: 'Finding pools', icon: '3',
-      chapters: ['screener', 'explore', 'book', 'scan', 'ask'] },
+      chapters: ['screener', 'bleed-screen', 'explore', 'book', 'scan', 'ask'] },
     { title: 'The maths', icon: '4',
       chapters: ['math-il', 'math-eff', 'math-lvr', 'math-backtest', 'amm-demo'] },
     { title: 'Data and coverage', icon: '5',
@@ -256,6 +256,9 @@ LP.handbook = (function () {
         shortfall rather than fixing it. Leverage on a negative edge is only a faster loss. The
         panel says this explicitly when the edge is negative.</p></div>
 
+        <p>The same comparison runs across the whole universe on the screener — see
+        <a href="#bleed-screen">screening by the bleed</a>.</p>
+
         <p>Honest limits, also stated on the panel: σ²/8 assumes a geometric Brownian motion and
         arbitrage that is continuous and free. Real arbitrageurs pay the fee tier, which deters
         the smallest trades, so the true bleed is somewhat <em>below</em> this figure. Read it as
@@ -450,7 +453,64 @@ LP.handbook = (function () {
 
         <p>Filters cover chain, category, TVL floor, APY floor, the share of APY that is
         emissions, and whether the pool carries IL risk at all. Anything you screen can be
-        opened in the full analyser.</p>`
+        opened in the full analyser.</p>
+
+        <p>One column is not like the others: <a href="#bleed-screen">net of bleed</a> prices
+        each dual-sided pair's volatility and reports what is left of the fee income after the
+        arbitrage cost it implies. That is the screen worth running first.</p>`
+    },
+
+    'bleed-screen': {
+      nav: 'Screening by the bleed',
+      title: 'Screening by the arbitrage bleed',
+      body: `
+        <p>The <a href="#lvr">arbitrage bleed</a> is the thing this tool knows that other yield
+        interfaces do not. On a single pool it is a panel. On the screener it is a column, a
+        sort and a filter — which is where it changes what you look at rather than confirming
+        what you already picked.</p>
+
+        <p><strong>Net of bleed</strong> is a pool's swap-fee APR minus the
+        loss-versus-rebalancing its pair's measured volatility implies. Tick <em>Fees beat the
+        arbitrage bleed</em> and the screen narrows to pools where that number is positive.</p>
+
+        <h3>Where the volatility comes from</h3>
+        <p>A precomputed table of daily returns for the few hundred tokens that most pooled TVL
+        sits in, measured over 90 days. The pair's volatility is derived from the two token
+        series, not looked up per pool.</p>
+
+        <p>That detail matters more than it sounds. An LP cares about the volatility of the
+        <em>ratio</em> between its two assets, and that is nothing like either asset's
+        volatility against the dollar whenever the two move together. WETH runs near 63% against
+        a dollar stablecoin and WBTC near 57% — but WETH/WBTC is around 28%, because most of
+        what each one does is the same thing. Subtracting the two return series gives the ratio
+        directly, with the correlation already inside it. Stablecoins need no special case: their
+        returns are ~0, so a TOKEN/STABLE pair collapses to the token's own volatility.</p>
+
+        <h3>Why it sorts by what survives, not by the multiple</h3>
+        <p>The column shows a pool's fee income as a multiple of its bleed, which is the right
+        way to compare two pools. It is the wrong way to <em>rank</em> them. A stable pair's
+        bleed is near zero, so the multiple runs into the tens of thousands and sorting by it
+        turns the whole screen into a list of stablecoin pools ordered by rounding error. The
+        sort therefore ranks on yield that survives the bleed, which cannot blow up and is the
+        number you actually receive. Below a volatility the data cannot resolve, the multiple is
+        replaced by <em>bleed negligible</em> rather than printed — because a five-figure ratio
+        is division by noise, not a finding.</p>
+
+        <h3>What it does not cover</h3>
+        <p>A dash means one side of the pair has no price history in the table, which is true of
+        most pools by count though not by size — coverage is about two thirds of dual-sided TVL.
+        Nothing is substituted for a dash. Inventing a volatility would quietly rank guessed
+        pools against measured ones, and the guessed ones would win, because a made-up
+        volatility is always lower than a real one.</p>
+
+        <div class="cal cal-warn"><h4>Emissions are excluded on purpose</h4><p>The comparison
+        uses the earned fee APR only, never the headline. Emissions are not compensation for
+        arbitrage — they are a separate payment that stops. Netting a token subsidy against a
+        structural cost would make every incentive farm look structurally sound, which is the
+        exact error this column exists to catch.</p></div>
+
+        <p>It is a measurement of the past 90 days, not a forecast. A pair that has been quiet
+        and is about to stop being quiet is flattered by it.</p>`
     },
 
     explore: {

@@ -470,6 +470,17 @@ LP.llama = (function () {
     if (opt.minCount) list = list.filter((p) => (p.count || 0) >= opt.minCount);
     if (opt.excludeOutliers) list = list.filter((p) => !p.outlier);
     if (opt.minConfidence) list = list.filter((p) => (p.confidence || 0) >= opt.minConfidence);
+    /*
+      * Fees against the arbitrage bleed. LP.vol prices the pair from precomputed token returns
+      * and returns null for anything it cannot price, so this filter narrows to pools we can
+      * actually speak about -- it never treats "unknown" as "passes".
+      */
+    if (opt.clearsBleed === true) {
+      list = list.filter((p) => {
+        const e = (window.LP && LP.vol && LP.vol.ready()) ? LP.vol.assess(p) : null;
+        return e !== null && e.netApr !== null && e.netApr > 0;
+      });
+    }
     if (opt.minVr) list = list.filter((p) => p.vr !== null && p.vr >= opt.minVr);
     // V/R above ~5 is usually looped or wash volume rather than a genuinely busy pool.
     if (opt.maxVr) list = list.filter((p) => p.vr === null || p.vr <= opt.maxVr);
@@ -497,7 +508,21 @@ LP.llama = (function () {
       confidence: (p) => (p.confidence === null ? -1 : p.confidence),
       vr: (p) => (p.vr === null ? -1 : p.vr),
       reward: (p) => (p.apyReward === null ? -1 : p.apyReward),
-      base7d: (p) => (p.apyBase7d === null ? -1 : p.apyBase7d)
+      base7d: (p) => (p.apyBase7d === null ? -1 : p.apyBase7d),
+      /*
+       * Ranked on yield that SURVIVES the bleed, not on the ratio of one to the other.
+       *
+       * The ratio was the first attempt and it was wrong as a sort key: a stable pair's bleed
+       * is near zero, so fee/bleed came out in the tens of thousands and the whole screen
+       * became a list of stablecoin pools ordered by division noise. Net APR cannot blow up
+       * that way, it is the quantity someone actually receives, and it still re-ranks properly
+       * -- a loud pool paying 40% against a 38% bleed falls below a quiet one paying 6%, which
+       * is the entire point of the column. Unpriceable pairs sink rather than float.
+       */
+      edge: (p) => {
+        const e = (window.LP && LP.vol && LP.vol.ready()) ? LP.vol.assess(p) : null;
+        return (e === null || e.netApr === null) ? -1e9 : e.netApr;
+      }
     }[sort] || ((p) => p.apy);
 
     // Copy before sorting: list may still BE the memoised array when no filter narrowed it,

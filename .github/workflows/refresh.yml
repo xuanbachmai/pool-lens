@@ -1,8 +1,10 @@
 # Keeps the baked data current and reports what it cannot fix by itself.
 #
 # Two outcomes, deliberately separated:
-#   - js/categories.js is regenerated and committed. It is a mechanical join with no judgement
-#     in it, so an automatic update is always safe.
+#   - js/categories.js and data/token-vol.json are regenerated and committed. Both are
+#     mechanical with no judgement in them, so an automatic update is always safe. The
+#     volatility table especially needs this: it is a trailing 90-day window, so leaving it
+#     alone does not keep it correct, it keeps it wrong and increasingly so.
 #   - New chains, new DEXes and gas drift open an issue instead. Each needs a decision a script
 #     would get wrong, and a wrong chain name fails silently rather than loudly, which is worse
 #     than the gap it was meant to close.
@@ -45,19 +47,27 @@ jobs:
           echo "attention=$code" >> "$GITHUB_OUTPUT"
           if [ "$code" -gt 2 ]; then exit "$code"; fi
 
+      # ~80 requests at five tokens each, because the price endpoint caps a call at 500 data
+      # points total -- coins x span, not coins. Allowed to fail without taking the run with
+      # it: a stale volatility table degrades one screener column, while a failed workflow
+      # also loses the category refresh and the gaps report.
+      - name: Rebuild the token volatility table
+        continue-on-error: true
+        run: node tools/token-vol.mjs
+
       - name: Make sure the app still works with the regenerated data
         run: npm test
 
-      - name: Commit the regenerated category map
+      - name: Commit the regenerated data
         run: |
-          if [[ -n "$(git status --porcelain js/categories.js)" ]]; then
+          if [[ -n "$(git status --porcelain js/categories.js data/token-vol.json)" ]]; then
             git config user.name  "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add js/categories.js
-            git commit -m "chore: refresh category map [skip ci]"
+            git add js/categories.js data/token-vol.json
+            git commit -m "chore: refresh category map and token volatility [skip ci]"
             git push
           else
-            echo "Category map unchanged."
+            echo "Nothing changed."
           fi
 
       # One open issue at a time, updated in place, so a weekly job cannot bury the repository.
