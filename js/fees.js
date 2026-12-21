@@ -290,5 +290,6 @@ LP.fees = (function () {
     };
   }
 
-  return { resolve, profileFor, feeFromName, V3_TIERS };
+  // Exposed so the handbook can state the real number instead of a number someone typed.
+  return { resolve, profileFor, feeFromName, V3_TIERS, profileCount: PROFILES.length };
 })();
