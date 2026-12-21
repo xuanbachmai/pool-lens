@@ -57,7 +57,15 @@ LP.fees = (function () {
       // still route fees to voters, so they need the range maths but a zero LP fee share.
       // Thena's Fusion and Integral are Algebra concentrated pools, not the v1 CPMM, and
       // were falling through to the ve(3,3) CPMM profile below.
-      test: /slipstream|thena[-_]?(fusion|integral)|(aerodrome|velodrome|thena|ramses|shadow)[-_]?(cl|v3)/i,
+      /*
+       * The brand and the "cl" marker are not always adjacent. shadow-exchange-clmm put a whole
+       * segment between them, missed this test, and was caught by the ve(3,3) CPMM profile
+       * below on its brand prefix alone -- so a pool that says CLMM in its own name was given
+       * full-range impermanent-loss maths and no range analysis at all. That is the wrong
+       * model rather than an imprecise one, which is why the gap between the two is now allowed
+       * to contain something.
+       */
+      test: /slipstream|thena[-_]?(fusion|integral)|(aerodrome|velodrome|thena|ramses|shadow|blackhole|etherex|equalizer)[-_][a-z0-9]*[-_]?(clmm|clamm|cl|v3)([-_]|$)/i,
       label: 've(3,3) concentrated pool', type: 'cl', fee: null, lpShare: 0.0,
       veModel: true,
       note: 'This is a concentrated-liquidity pool on a ve(3,3) DEX: swap fees go to veToken voters, not to LPs. LP return comes from token emissions instead, so the fee APR below reads ~0 by design. The range analysis still applies — going out of range still stops your emissions.'
@@ -139,7 +147,10 @@ LP.fees = (function () {
         '50/50 constant-product impermanent loss used here does not describe it.' },
     { test: /biswap/i, label: 'Biswap', type: 'cpmm', fee: 0.10, lpShare: 1.0 },
     { test: /baseswap/i, label: 'BaseSwap', type: 'cpmm', fee: 0.30, lpShare: 1.0 },
-    { test: /alienbase/i, label: 'AlienBase', type: 'cpmm', fee: 0.30, lpShare: 1.0 },
+    // Hyphenation: the yields data calls these alien-base-v3 / alien-base, so a bare
+    // /alienbase/ matched neither. v3 is a concentrated fork and needs the range maths.
+    { test: /alien[-_]?base.*v3/i, label: 'AlienBase v3', type: 'cl', fee: null, lpShare: 1.0 },
+    { test: /alien[-_]?base/i, label: 'AlienBase', type: 'cpmm', fee: 0.30, lpShare: 1.0 },
     { test: /apeswap/i, label: 'ApeSwap', type: 'cpmm', fee: 0.20, lpShare: 1.0 },
     { test: /mdex/i, label: 'MDEX', type: 'cpmm', fee: 0.30, lpShare: 1.0 },
     { test: /nomiswap/i, label: 'Nomiswap', type: 'cpmm', fee: 0.10, lpShare: 1.0 },
@@ -169,7 +180,29 @@ LP.fees = (function () {
     { test: /dodo/i, label: 'DODO PMM', type: 'other', fee: null, lpShare: 1.0 },
     { test: /pumpswap|pump-fun|four-meme|moonshot/i,
       label: 'Memecoin launchpad AMM', type: 'cpmm', fee: null, lpShare: 0.80,
-      note: 'Launchpad pools are usually short-lived and dominated by one volatile token.' }
+      note: 'Launchpad pools are usually short-lived and dominated by one volatile token.' },
+
+    /*
+     * Last resort, and deliberately last: a protocol that states its own shape.
+     *
+     * This is NOT the version-number rule, which was tried and measured. Predicting the type
+     * from a v2/v3/v4 suffix reproduced only three quarters of the hand-verified profiles --
+     * camelot-v2 and hyperswap-v2 are concentrated, solidly-v3 and shapeswap-v3 are not -- so
+     * one pool in four would have been given the wrong model. It was not shipped.
+     *
+     * An explicit marker is different in kind. "clmm", "clamm", "dlmm" and a bare "cl" segment
+     * are the protocol asserting concentrated liquidity in its own identifier rather than
+     * leaving it to be guessed from a version number, and every slug in the dataset that makes
+     * that assertion and also has a hand-verified profile is concentrated, with no
+     * counterexamples. That is the evidence this entry rests on, and it is why it sits at the
+     * bottom of the list where it can only catch what nothing better has claimed.
+     *
+     * It is still a reading of a name, so it is marked inferred and says so on the page.
+     */
+    { test: /clmm|clamm|concentrated|dlmm|liquidity[-_]?book|(^|[-_])cl([-_]|$)/i,
+      label: 'Concentrated-liquidity pool', type: 'cl', fee: null, lpShare: 1.0,
+      inferred: true,
+      note: 'This DEX is not in the fee table, so the pool type was read from its name, which states concentrated liquidity. The range maths below therefore applies, but the fee split is assumed to be the whole swap fee — if this DEX diverts part of it to a treasury or to voters, the fee APR here is too high.' }
   ];
 
   const V3_TIERS = [0.01, 0.05, 0.30, 1.00];
@@ -226,12 +259,28 @@ LP.fees = (function () {
      * evidence of a CL pool when the DEX itself isn't in the table above.
      */
     let type = profile.type;
-    if (type === 'unknown') type = confidence === 'api' || fee <= 0.06 ? 'cl' : 'cpmm';
+    let typeConfidence = profile.type === 'unknown' ? 'inferred' :
+                         (profile.inferred ? 'named' : 'known');
+    if (type === 'unknown') {
+      type = confidence === 'api' || fee <= 0.06 ? 'cl' : 'cpmm';
+      /*
+       * Say so. The type decides which model runs -- full-range impermanent loss against range
+       * maths -- so an unrecognised DEX is a bigger thing to be quiet about than an unknown
+       * fee, which at least arrives with a confidence label of its own.
+       */
+      notes.push('This DEX is not in the fee table. The pool was treated as ' +
+        (type === 'cl' ? 'concentrated liquidity' : 'a full-range constant-product pool') +
+        ', inferred from ' + (confidence === 'api'
+          ? 'the data source exposing a pool fee, which it only does for concentrated pools'
+          : 'a swap fee of ' + fee + '%') +
+        '. If that is wrong, every number below is answering the wrong question.');
+    }
 
     if (profile.veModel) notes.push('Fee APR below is the LP share only; it excludes emissions.');
 
     return {
       fee,
+      typeConfidence,
       lpShare: profile.lpShare === null || profile.lpShare === undefined ? 1.0 : profile.lpShare,
       confidence,
       profile,

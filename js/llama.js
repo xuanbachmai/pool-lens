@@ -74,7 +74,27 @@ LP.llama = (function () {
      * so a mapping would match nothing while looking perfectly healthy. The refresher prints a
      * pool count beside every candidate now precisely so that stays visible.
      */
-    xrpl: 'XRPL', stellar: 'Stellar', near: 'Near', stacks: 'Stacks', cardano: 'Cardano'
+    xrpl: 'XRPL', stellar: 'Stellar', near: 'Near', stacks: 'Stacks', cardano: 'Cardano',
+
+    /*
+     * Added 2026-12-21. Every GeckoTerminal network that serves pools AND has pools in the
+     * yields data under a name we checked -- 24 of them, which is the whole remaining
+     * intersection rather than a selection. Each name below was read from the yields dataset
+     * and each had at least one live pool behind it when it was added; none was taken from the
+     * chain list, which spells several of these differently.
+     *
+     * Arc is the interesting one. In October it held $576M and had not a single pool in the
+     * yields data, so it was deliberately left out as an entry that could only ever match
+     * nothing. It now has 26 pools and $459M. Nothing was done to it; the refresher simply
+     * kept reporting it until it became addable, which is the whole reason that report prints a
+     * pool count beside every candidate.
+     */
+    stable: 'Stable', arc: 'Arc', algorand: 'Algorand', rise: 'RISE', filecoin: 'Filecoin',
+    zigchain: 'ZIGChain', etherlink: 'Etherlink', thorchain: 'Thorchain', megaeth: 'MegaETH',
+    citrea: 'Citrea', aleo: 'Aleo', tac: 'TAC', 'xrpl-evm': 'XRPL EVM', core: 'CORE',
+    hemi: 'Hemi', 'cronos-zkevm': 'Cronos zkEVM', cfx: 'Conflux', astr: 'Astar',
+    shape: 'Shape', tlos: 'Telos', opbnb: 'Opbnb', igra: 'Igra', rollux: 'Rollux',
+    kasplex: 'Kasplex'
   };
 
   /**

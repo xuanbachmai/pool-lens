@@ -265,8 +265,18 @@ check('flattening yields at least one name per mapping',
   // Each newly added chain should actually find pools in the captured dataset.
   const counts = new Map();
   L.chains().forEach((c) => counts.set(c.chain, c.n));
+  /*
+   * Only the chains the captured fixture can actually speak to.
+   *
+   * The fixture is a snapshot and lags the live data -- Arc has 26 pools today and none in the
+   * capture -- so asserting the full list here would fail on chains that are demonstrably fine.
+   * The live check belongs to tools/refresh.mjs, which runs on a schedule against the real
+   * endpoint; this one pins the spellings that the snapshot can prove.
+   */
   const added = ['x-layer', 'rootstock', 'tempo', 'mezo', 'pharos',
-                 'xrpl', 'stellar', 'near', 'stacks', 'cardano'];
+                 'xrpl', 'stellar', 'near', 'stacks', 'cardano',
+                 'stable', 'algorand', 'filecoin', 'zigchain', 'etherlink', 'thorchain',
+                 'megaeth', 'citrea', 'core', 'hemi', 'cronos-zkevm', 'shape'];
   const dead = added.filter((k) =>
     L.llamaNames(k).reduce((n, name) => n + (counts.get(name) || 0), 0) === 0);
   check('every chain added in this pass has pools behind it', dead.length === 0,
