@@ -265,6 +265,7 @@ LP.ui = (function () {
       renderAssumptions(r),
       renderGoalVR(r),
       renderGoalFeesVsIl(r),
+      LP.lvr.render(r),
       r.isCl ? renderGoalRange(r) : renderNonClNote(r),
       LP.position.render(r),
       LP.strategy.render(r),
