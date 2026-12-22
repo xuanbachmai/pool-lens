@@ -6,7 +6,7 @@
 <title>x · y = k — the AMM formula, moving</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap">
 <link rel="stylesheet" href="css/app.css">
 <style>
   /* Page-specific: the demo's charts and control grid. */
@@ -14,17 +14,17 @@
   @media (max-width: 800px) { .lab-grid { grid-template-columns: 1fr; } }
   .lab-grid > * { min-width: 0; }
   .lab-ctrl { display: grid; gap: 15px; align-content: start; }
-  .lab-ctrl label { display: block; font-size: 12.5px; color: var(--muted); }
+  .lab-ctrl label { display: block; font-size: var(--t-2xs); color: var(--muted); }
   .lab-ctrl .lab-val { float: right; font-family: var(--mono); font-weight: 600; color: var(--text); }
   .lab-ctrl input[type=range] { width: 100%; margin-top: 7px; accent-color: var(--accent); }
   .lab-ctrl select {
     width: 100%; margin-top: 5px; padding: 8px 10px; border-radius: 8px;
-    border: 1px solid var(--line); background: var(--card-2); color: var(--text); font-size: 13.5px;
+    border: 1px solid var(--line); background: var(--card-2); color: var(--text); font-size: var(--t-xs);
   }
 
   svg.lab { width: 100%; height: auto; background: var(--card-2);
             border: 1px solid var(--line); border-radius: 10px; }
-  svg.lab text { fill: var(--muted); font-size: 11px; font-family: var(--mono); }
+  svg.lab text { fill: var(--muted); font-size: var(--t-3xs); font-family: var(--mono); }
   svg.lab .lg { stroke: var(--line); stroke-width: 1; }
   svg.lab .lzero { stroke: var(--muted); stroke-width: 1; opacity: .7; }
   svg.lab .lcurve { fill: none; stroke: var(--accent); stroke-width: 2.4; }
@@ -38,18 +38,18 @@
   svg.lab .lband { fill: color-mix(in srgb, var(--accent) 16%, transparent); }
   svg.lab .lmark { stroke: var(--text); stroke-width: 1.2; stroke-dasharray: 3 3; opacity: .55; }
 
-  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px;
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: var(--t-2xs);
             color: var(--muted); margin-top: 10px; }
   .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px;
               vertical-align: middle; margin-right: 6px; }
-  .eq { font-family: var(--mono); font-size: 15px; background: var(--card-2);
+  .eq { font-family: var(--mono); font-size: var(--t-md); background: var(--card-2);
         border: 1px solid var(--line); border-radius: 8px; padding: 10px 13px;
         margin: 12px 0 0; overflow-x: auto; }
-  .nav { display: flex; gap: 14px; align-items: baseline; margin-bottom: 8px; font-size: 13px; }
+  .nav { display: flex; gap: 14px; align-items: baseline; margin-bottom: 8px; font-size: var(--t-xs); }
   .nav a { color: var(--accent); text-decoration: none; }
   .nav a:hover { text-decoration: underline; }
   .nav .here { color: var(--muted); }
-  .provenance-list { margin: 10px 0 0; padding-left: 20px; color: var(--muted); font-size: 13.5px; }
+  .provenance-list { margin: 10px 0 0; padding-left: 20px; color: var(--muted); font-size: var(--t-xs); }
   .provenance-list li { margin-bottom: 7px; line-height: 1.55; }
   .mono { font-family: var(--mono); }
 </style>
@@ -107,7 +107,7 @@
             <div class="metric"><span class="m-label">Spot after</span><span class="m-value" id="cSpot1"></span></div>
             <div class="metric"><span class="m-label">Your fill</span><span class="m-value" id="cFill"></span></div>
             <div class="metric"><span class="m-label">Price impact</span><span class="m-value" id="cImpact"></span></div>
-            <div class="metric"><span class="m-label">Reserves after</span><span class="m-value" id="cRes" style="font-size:13px"></span></div>
+            <div class="metric"><span class="m-label">Reserves after</span><span class="m-value" id="cRes" style="font-size:var(--t-xs)"></span></div>
             <div class="metric"><span class="m-label">Fee to LPs</span><span class="m-value" id="cFee"></span></div>
           </div>
           <p class="fineprint">k = <span id="cK"></span>. Buying moves you up-left along the
@@ -216,7 +216,7 @@
           <label for="gas">Gas and tip <span class="lab-val" id="gasV"></span>
             <input id="gas" type="range" min="0" max="600" step="5" value="40"></label>
           <div class="metrics" style="grid-template-columns:1fr">
-            <div class="metric"><span class="m-label">What to do</span><span class="m-value" id="aAction" style="font-size:13px"></span></div>
+            <div class="metric"><span class="m-label">What to do</span><span class="m-value" id="aAction" style="font-size:var(--t-xs)"></span></div>
           </div>
           <div class="metrics" style="grid-template-columns:1fr 1fr">
             <div class="metric"><span class="m-label">Optimal size</span><span class="m-value" id="aSize"></span></div>

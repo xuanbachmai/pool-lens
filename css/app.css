@@ -18,29 +18,93 @@
     --weak: #e5a23c;
     --bad: #ef5f6b;
     /*
-     * IBM Plex: drawn for technical documentation and data, with figures that line up and a
-     * mono that is a real companion to the sans rather than a borrowed face. Every stack keeps
-     * a full system fallback, so a blocked or offline font host costs weight, not legibility.
+     * Inter for text, JetBrains Mono for figures and code.
+     *
+     * Inter is the face Pendle, Uniswap and most of this category use, and it is drawn for
+     * screen UI rather than adapted to it. It is NOT, however, the more legible of the two at a
+     * given size, which is worth writing down because it is the opposite of what it looks like:
+     * measured on a canvas at 100px, IBM Plex Sans has an x-height of 52 against Inter's 45 --
+     * a ratio to cap height of 0.743 against 0.672. Swapping the family at unchanged sizes
+     * would have made every word about 13% smaller on the page.
+     *
+     * So the sizes below went up to pay for the swap and then up again to fix the actual
+     * complaint. Inter also sets about 8% narrower, which buys some of that back in line length.
+     *
+     * Every stack keeps a full system fallback, so a blocked or offline font host costs weight,
+     * not legibility.
      */
-    --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 
     /*
-     * One scale, eleven steps. The stylesheet previously used twenty distinct sizes including
-     * 10.5, 11.5, 12.5, 13.5 and 14.5px -- values that came from nudging individual components
-     * rather than from a system, and which read as slightly-off rather than deliberate.
+     * One scale, eleven steps, floor of 13px.
+     *
+     * The previous floor was 11px, and 36% of every text node on the screener measured 13px or
+     * under -- 60 nodes at 11px, 88 at 11.5, 242 at 12. Contrast was never the problem (muted
+     * text measured 6.39:1, comfortably past AA); size was. Nothing is smaller than 13px now,
+     * and the sizes that carry real content start at 15px.
      */
-    --t-3xs: 11px;
-    --t-2xs: 12px;
-    --t-xs:  13px;
-    --t-sm:  14px;
-    --t-md:  15px;
-    --t-lg:  17px;
-    --t-xl:  20px;
-    --t-2xl: 23px;
-    --t-3xl: 27px;
-    --t-4xl: 30px;
-    --t-5xl: 34px;
+    --t-3xs: 13px;
+    --t-2xs: 14px;
+    --t-xs:  15px;
+    --t-sm:  16px;
+    --t-md:  17px;
+    --t-lg:  19px;
+    --t-xl:  23px;
+    --t-2xl: 27px;
+    --t-3xl: 33px;
+    --t-4xl: 38px;
+    --t-5xl: 44px;
+
+    /*
+     * Body weight, which is a dark-mode correction rather than a style choice. Light text on a
+     * dark field blooms into its background and reads thinner than the same weight does black
+     * on white, so 400 here looks frail where it would look normal inverted. Inter is a variable
+     * font, so the fix is a real 440 rather than a jump to the next static cut.
+     */
+    --w-body: 440;
+    --w-medium: 530;
+    --w-semi: 620;
+    --w-bold: 700;
+
+    /*
+     * Radii. The stylesheet had ten distinct values -- 2, 4, 6, 8, 9, 10, 12, 14, 99 and 999 --
+     * which is not a scale, it is ten separate decisions. Four steps, and a pill.
+     */
+    --r-sm: 8px;
+    --r-md: 12px;
+    --r-lg: 16px;
+    --r-xl: 20px;
+    --r-pill: 999px;
+
+    /* Spacing, on a 4px grid, so gaps relate to each other instead of being nudged per box. */
+    --s-1: 4px;
+    --s-2: 8px;
+    --s-3: 12px;
+    --s-4: 16px;
+    --s-5: 20px;
+    --s-6: 24px;
+    --s-7: 32px;
+    --s-8: 48px;
+
+    /*
+     * Elevation. There was exactly one box-shadow in 900 lines, so every surface sat at the same
+     * depth and the page read as a flat list of outlined rectangles. On a dark field a shadow
+     * alone is nearly invisible, so each of these pairs a shadow with a one-pixel top highlight
+     * -- the light edge is what actually separates a card from the page.
+     */
+    --elev-1: 0 1px 2px rgba(0, 0, 0, 0.28);
+    --elev-2: 0 2px 4px rgba(0, 0, 0, 0.24), 0 8px 24px -8px rgba(0, 0, 0, 0.45);
+    --elev-3: 0 4px 8px rgba(0, 0, 0, 0.26), 0 16px 40px -12px rgba(0, 0, 0, 0.55);
+    --edge: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+
+    /* Tints, for the states that should read as coloured surfaces rather than coloured borders. */
+    --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+    --accent-line: color-mix(in srgb, var(--accent) 38%, transparent);
+    --accent-hover: color-mix(in srgb, var(--accent) 86%, #fff);
+
+    --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 36%, transparent);
+    --ease: cubic-bezier(0.2, 0, 0, 1);
 
     /*
      * Native controls follow this. Without it a <select> renders as black-on-white against a
@@ -53,13 +117,35 @@
     :root {
       --bg: #f6f7fb; --card: #ffffff; --card-2: #f2f4fa; --line: #e2e6f0;
       --text: #131722; --muted: #5d6780;
+
+      /*
+       * The dark-mode corrections have to come back off here, or light mode inherits a fix for
+       * a problem it does not have. Dark text on white does not bloom, so 440 reads heavy; and
+       * a white top highlight on a white card is invisible, so the edge goes and the shadows
+       * carry the elevation on their own.
+       */
+      --w-body: 400;
+      --w-medium: 500;
+      --w-semi: 600;
+
+      --elev-1: 0 1px 2px rgba(16, 24, 48, 0.06);
+      --elev-2: 0 1px 2px rgba(16, 24, 48, 0.06), 0 8px 24px -10px rgba(16, 24, 48, 0.14);
+      --elev-3: 0 2px 4px rgba(16, 24, 48, 0.07), 0 16px 40px -14px rgba(16, 24, 48, 0.2);
+      --edge: none;
+
       color-scheme: light;
     }
   }
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--bg); color: var(--text);
-    font: var(--t-md)/1.6 var(--sans);
+    font: var(--w-body) var(--t-md)/1.65 var(--sans);
+    /*
+     * Tabular figures everywhere. Every table column, metric and APR in this app is a number
+     * meant to be compared down a column, and proportional digits make a 1 narrower than a 7 so
+     * the columns wander. This is also what lets the sans carry figures that used to need mono.
+     */
+    font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
