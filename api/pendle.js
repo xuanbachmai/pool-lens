@@ -22,7 +22,10 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Use GET.' });
   }
 
-  const chainId = parseInt(req.query?.chainId, 10);
+  // Strict digits before parseInt, not after: parseInt('1abc') is 1, and answering a mangled
+  // chainId with another chain's markets is worse than refusing it. See api/merkl.js.
+  const raw = String(req.query?.chainId ?? '');
+  const chainId = /^\d{1,10}$/.test(raw) ? parseInt(raw, 10) : NaN;
   if (!Number.isFinite(chainId) || !ALLOWED_CHAINS.has(chainId)) {
     return res.status(400).json({
       error: 'bad_chain',

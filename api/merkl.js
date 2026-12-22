@@ -35,7 +35,14 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Use GET.' });
   }
 
-  const chainId = parseInt(req.query?.chainId, 10);
+  /*
+   * Strict digits before parseInt, not after. parseInt('1abc') is 1, so a typo or a mangled
+   * query string would otherwise be answered confidently with another chain's campaigns rather
+   * than rejected. Nothing unsafe reaches the upstream either way -- a Number is interpolated,
+   * never the raw string -- but a wrong answer that looks right is worse than an error.
+   */
+  const raw = String(req.query?.chainId ?? '');
+  const chainId = /^\d{1,10}$/.test(raw) ? parseInt(raw, 10) : NaN;
   if (!Number.isFinite(chainId) || !ALLOWED_CHAINS.has(chainId)) {
     return res.status(400).json({
       error: 'bad_chain',

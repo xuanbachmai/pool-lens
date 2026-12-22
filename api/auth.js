@@ -32,7 +32,7 @@
  * Needs: AUTH_SECRET (any long random string) and RESEND_API_KEY to actually send mail.
  */
 import {
-  codeFor, issueSession, readSession, currentWindow, setCookie, normaliseEmail,
+  codeFor, verifyCode, issueSession, readSession, currentWindow, setCookie, normaliseEmail,
   looksLikeEmail, WINDOW_SECONDS, SESSION_DAYS
 } from '../lib/session.js';
 
@@ -134,11 +134,10 @@ export default async function handler(req, res) {
     if (given.length !== 6) {
       return res.status(400).json({ error: 'bad_code', message: 'Enter the six-digit code.' });
     }
-    const now = currentWindow();
-    // The previous window too, so a code that arrives near the boundary still works.
-    const ok = safeEqual(given, codeFor(secret, email, now)) ||
-               safeEqual(given, codeFor(secret, email, now - 1));
-    if (!ok) {
+    // Window tolerance and the constant-time compare both live in lib/session.js, so this route
+    // cannot get either subtly wrong. An earlier version inlined them here and referenced a
+    // helper that was never exported, which made every correct code answer HTTP 500.
+    if (!verifyCode(secret, email, given)) {
       return res.status(401).json({ error: 'wrong_code',
         message: 'That code is wrong or has expired. Request a new one.' });
     }
