@@ -18,7 +18,8 @@
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { loadWithVolTable } from '../tools/browser-modules.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const POSITIONS = join(HERE, 'positions.json');
@@ -59,13 +60,29 @@ async function fetchPool(network, address) {
   const json = await res.json();
   const a = json?.data?.attributes;
   if (!a) throw new Error('pool not found');
+  const rel = json?.data?.relationships || {};
   return {
     name: a.pool_name || a.name,
     price: Number(a.base_token_price_quote_token),
     tvl: Number(a.reserve_in_usd),
     volume24h: Number(a.volume_usd?.h24),
-    feePct: a.pool_fee_percentage === null ? null : Number(a.pool_fee_percentage)
+    feePct: a.pool_fee_percentage === null ? null : Number(a.pool_fee_percentage),
+    // Needed by the bleed check: which two assets, and which DEX, so the swap fee can be
+    // resolved when GeckoTerminal does not report one.
+    dexId: rel.dex?.data?.id || null,
+    tokens: [rel.base_token?.data?.id, rel.quote_token?.data?.id].map(stripNetwork)
   };
+}
+
+/*
+ * GeckoTerminal prefixes token ids with the network: "eth_0xc02aa...". The address is what the
+ * volatility table is keyed on, so the prefix comes off. Split on the LAST underscore, because
+ * several network ids contain one ("polygon_pos_0x...", "sui-network_0x...").
+ */
+function stripNetwork(id) {
+  if (!id) return null;
+  const cut = String(id).lastIndexOf('_');
+  return cut === -1 ? String(id) : String(id).slice(cut + 1);
 }
 
 /*
@@ -219,6 +236,130 @@ function evaluatePendle(position, market, nowSec) {
 }
 
 /**
+ * Fees measured against the arbitrage bleed.
+ *
+ * Every other check here asks whether something has happened. This one asks whether the position
+ * is structurally worth holding, which is a different and more useful question: a pool can sit
+ * inside its range, pay a respectable headline APR and still hand more to arbitrageurs each year
+ * than it collects in fees. Nothing in the price or the volume says so. It only shows up when the
+ * fee income is put next to sigma-squared-over-eight.
+ *
+ * The figures come from the shipped browser modules rather than from a copy of the formula --
+ * see tools/browser-modules.mjs for why that is not negotiable.
+ *
+ * This check refuses in three situations instead of guessing, because an exit recommendation
+ * built on a guess is worse than silence:
+ *
+ *   - the volatility table is missing or stale. Absent history is not a calm market, and a
+ *     two-month-old sigma is not this month's sigma.
+ *   - the swap fee had to be assumed. Fee APR scales linearly with it, so a 0.30% default decides
+ *     the answer rather than informing it.
+ *   - the pair is too steady to measure. Below LP.vol's floor the bleed is rounding error, and a
+ *     ratio against rounding error is a number with no meaning.
+ *
+ * @returns {{fired: object[], problem: string|null, detail: object|null}}
+ */
+function evaluateBleed(position, pool, ctx) {
+  const none = (problem) => ({ fired: [], problem, detail: null });
+  const { LP, vol } = ctx;
+  const label = position.label || pool.name || position.address;
+
+  if (!vol) return none(`${label}: bleed — data/token-vol.json is missing or unreadable.`);
+  if (vol.isStale()) {
+    return none(`${label}: bleed — the volatility table is ${vol.ageDays()} days old ` +
+      `(limit ${vol.STALE_DAYS}), so it was not used. Check the refresh workflow.`);
+  }
+  if (!pool.tokens || !pool.tokens[0] || !pool.tokens[1]) {
+    return none(`${label}: bleed — the pool's two token addresses were not reported.`);
+  }
+
+  /*
+   * GeckoTerminal network id -> DefiLlama chain name, via the map in js/llama.js that a test
+   * already checks against the live chain list. A few ids map to more than one name, so each is
+   * tried; the table is keyed on whichever one the yields data uses.
+   */
+  const names = LP.llama.llamaNames(position.network);
+  if (!names.length) {
+    return none(`${label}: bleed — "${position.network}" is not in the chain map.`);
+  }
+  let pv = null;
+  for (const name of names) {
+    const got = vol.pairVol(name, pool.tokens[0], pool.tokens[1]);
+    if (!got.error) { pv = got; break; }
+    if (!pv) pv = got;                       // keep the first error to report if none succeed
+  }
+  if (pv.error) return none(`${label}: bleed — ${pv.error}`);
+
+  /*
+   * Below the measurable floor the bleed is quantisation noise, not a cost. Reported rather than
+   * dropped: a run that says nothing about a stablecoin pool is indistinguishable from one where
+   * the check silently failed, and "negligible" is the same word the screener uses.
+   */
+  if (pv.sigma < vol.MIN_SIGMA) {
+    return { fired: [], problem: null,
+             detail: { sigma: pv.sigma, days: pv.days, symbols: pv.symbols, negligible: true } };
+  }
+
+  const fees = LP.fees.resolve({ dexId: pool.dexId, feePercent: pool.feePct, name: pool.name });
+  if (fees.confidence === 'assumed') {
+    return none(`${label}: bleed — no swap fee was reported and none could be inferred, so the ` +
+      `fee APR would have been a guess.`);
+  }
+  if (!(pool.tvl > 0) || !Number.isFinite(pool.volume24h)) {
+    return none(`${label}: bleed — no usable volume or TVL.`);
+  }
+
+  const lpFeeFrac = (fees.fee / 100) * fees.lpShare;
+  const feeApr = (pool.volume24h / pool.tvl) * lpFeeFrac * 365 * 100;
+  const lvrApr = LP.lvr.lvrApr(pv.sigma);
+  if (!(lvrApr > 0)) return { fired: [], problem: null, detail: null };
+
+  const ratio = feeApr / lvrApr;
+  const verdict = LP.lvr.verdictFor(ratio);
+  const breakeven = LP.lvr.breakevenVol(feeApr);
+  const detail = { sigma: pv.sigma, days: pv.days, symbols: pv.symbols, feeApr, lvrApr,
+                   netApr: feeApr - lvrApr, ratio, verdict: verdict.key, breakeven };
+
+  // Comfortable is not news.
+  if (verdict.key !== 'warn' && verdict.key !== 'bad') {
+    return { fired: [], problem: null, detail };
+  }
+
+  const pair = pv.symbols.join('/');
+  const headline = ratio < 1
+    ? `Fees no longer cover the arbitrage bleed`
+    : `Fees barely cover the arbitrage bleed`;
+
+  /*
+   * Keyed on the verdict band, so the message arrives when the position crosses from clearing
+   * its bleed to not clearing it, and not every half hour afterwards. Getting worse inside a band
+   * stays quiet on purpose: you have already been told, and a repeat is what gets an alert muted.
+   */
+  return {
+    problem: null,
+    detail,
+    fired: [{
+      key: `bleed-${verdict.key}`,
+      title: headline,
+      text: `${label}: ${pair} has run at ${pct(pv.sigma * 100, 1)} annualised volatility over ` +
+        `${pv.days} days, which costs this pool about ${pct(lvrApr)} a year in arbitrage — the ` +
+        `price moves, an arbitrageur trades against the stale quote, and the pool is on the ` +
+        `losing side by construction. Swap fees are paying ${pct(feeApr)}, so the position is ` +
+        `${ratio < 1 ? 'running at' : 'netting'} ${pct(feeApr - lvrApr)} before any token ` +
+        `incentives.\n\n` +
+        `Fees here would cover the bleed up to about ${pct(breakeven * 100, 0)} volatility. ` +
+        `${ratio < 1
+          ? `The pair is above that, so holding it is a bet that volatility falls or volume rises.`
+          : `The pair is close to it, so a quiet week in volume tips this negative.`}\n\n` +
+        `Concentrating the position does not fix it: a tighter range multiplies the fees and the ` +
+        `bleed by the same factor while the price stays inside, so this ratio is what you are ` +
+        `left with either way. Emissions can still cover the gap — they are excluded here ` +
+        `deliberately, because a subsidy that ends is not a reason the pool works.`
+    }]
+  };
+}
+
+/**
  * The same checks the browser runs, reduced to the ones that can be evaluated from pool state
  * alone. Each returns a stable key so state.json can tell a new event from a continuing one.
  */
@@ -338,6 +479,19 @@ async function main() {
 
   const nowSec = Date.now() / 1000;
 
+  /*
+   * The app's own modules, loaded once for the whole run. The bleed check evaluates the shipped
+   * js/lvr.js and js/vol.js rather than a Node copy of the same formulas, so the alert and the
+   * page it refers to cannot disagree.
+   */
+  const ctx = loadWithVolTable();
+  if (ctx.vol) {
+    console.log(`Volatility table: ${ctx.vol.tokenCount()} tokens over ` +
+      `${ctx.vol.windowDays()} days to ${ctx.vol.asOf()} (${ctx.vol.ageDays()} days old).\n`);
+  } else {
+    console.log('Volatility table unavailable — bleed checks will be skipped.\n');
+  }
+
   for (const pos of positions) {
     const id = `${pos.network}:${pos.address}`;
     let pool;
@@ -383,6 +537,23 @@ async function main() {
       problems.push(`${pos.label || id}: campaigns — ${e.message}`);
     }
 
+    /*
+     * The bleed check needs no network of its own -- the volatility table is committed and the
+     * pool state is already in hand -- so it cannot fail the run, only decline to answer.
+     */
+    const bleed = evaluateBleed(pos, pool, ctx);
+    fired.push(...bleed.fired);
+    if (bleed.problem) problems.push(bleed.problem);
+    if (bleed.detail) {
+      const d = bleed.detail;
+      console.log(d.negligible
+        ? `  bleed: ${d.symbols.join('/')} sigma ${pct(d.sigma * 100, 1)} · negligible, ` +
+          `too steady to price`
+        : `  bleed: ${d.symbols.join('/')} sigma ${pct(d.sigma * 100, 1)} · ` +
+          `fees ${pct(d.feeApr)} vs bleed ${pct(d.lvrApr)} · net ${pct(d.netApr)} · ` +
+          `${d.ratio.toFixed(2)}x (${d.verdict})`);
+    }
+
     now[id] = fired.map((f) => f.key).sort();
 
     const before = new Set(previous[id] || []);
@@ -411,7 +582,19 @@ async function main() {
   if (!DRY) await writeFile(STATE, JSON.stringify(now, null, 2) + '\n');
 }
 
-main().catch((e) => {
-  console.error('Alert check failed:', e.message);
-  process.exit(1);
-});
+/*
+ * Exported so test/alerts.test.mjs can drive the evaluators with fixtures instead of the live
+ * APIs. The guard below is what makes that safe: without it, importing this file would start a
+ * real run -- fetching pools, and on a non-dry run posting to the webhook.
+ */
+export { evaluateBleed, evaluate, evaluateCampaigns, evaluatePendle, dayBucket, stripNetwork };
+
+const invokedDirectly = process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (invokedDirectly) {
+  main().catch((e) => {
+    console.error('Alert check failed:', e.message);
+    process.exit(1);
+  });
+}

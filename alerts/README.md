@@ -102,7 +102,48 @@ one fires once as it is crossed instead of either going silent after the first o
 run. The bucket is taken from the *rounded* day count that the message displays: bucketing the raw
 value sent two alerts a day apart both reading “expires in 14 days”.
 
+### Fees against the arbitrage bleed
+
+One more, and it asks a different kind of question. The checks above ask whether something has
+*happened*. This asks whether the position is still structurally worth holding — because a pool
+can sit in the middle of its range, pay a respectable APR, and still hand more to arbitrageurs
+over a year than it collects in fees. Nothing in the price or the volume says so. It only shows up
+when the fee income is put next to σ²/8.
+
+It needs no network of its own: the volatility table is committed at `data/token-vol.json` and the
+pool state is already in hand. So it cannot fail a run, only decline to answer.
+
+The figures come from the shipped `js/lvr.js` and `js/vol.js`, loaded into this Node process by
+`tools/browser-modules.mjs`, rather than from a second copy of the formulas. Two implementations
+of one formula do not stay equal, and an alert that quietly disagreed with the page it tells you
+to open would be worse than no alert.
+
+Keyed on the verdict band, so a position crossing from *clearing* to *barely clearing* to *not
+clearing* reports twice. Getting worse inside a band stays quiet on purpose — you have already
+been told.
+
+It refuses rather than guesses in four situations, each reported as a problem rather than a
+verdict:
+
+| Situation | Why it refuses |
+|---|---|
+| The volatility table is missing or more than 21 days old | Absent history is not a calm market, and a two-month-old σ is not this month's σ |
+| The swap fee had to be assumed | Fee APR scales linearly with it, so a 0.30% default would decide the answer rather than inform it |
+| Fewer than 30 overlapping days of price history | Not enough to estimate a volatility from |
+| One of the two tokens is not in the table | There is no honest substitute; a guessed σ is always lower than a real one |
+
+A pair too steady to measure — two stablecoins — is reported as *negligible* rather than dropped,
+so a check that said nothing cannot be mistaken for one that broke.
+
+Emissions are excluded, so a pool whose incentives currently cover the gap still reports that its
+fees do not: a subsidy that ends is not a reason the pool works. Concentration is not adjusted
+for either, because a tighter range multiplies the fees and the bleed by the same factor while the
+price stays inside it.
+
+### Notes
+
 The alert runner calls Merkl and Pendle directly rather than through `api/merkl.js` and
 `api/pendle.js`. Those proxies exist only to add a CORS header for the browser, and this is Node.
 
-Anything needing price history stays in the browser, where the full analysis runs.
+Every evaluator takes state as an argument and returns what fired, so all of them are testable
+without the network — see `test/alerts.test.mjs`.

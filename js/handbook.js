@@ -323,7 +323,44 @@ LP.handbook = (function () {
         </ol>
 
         <p>Alerts are thresholds derived from the same numbers — a price at which the position
-        leaves its range, a date by which an incentive campaign ends.</p>`
+        leaves its range, a date by which an incentive campaign ends.</p>
+
+        <h3>The scheduled check</h3>
+        <p>Alerts can also run unattended, on a schedule, against positions listed in
+        <code>alerts/positions.json</code>. Each one fires on the <em>edge</em>: the first time a
+        condition becomes true, not every half hour afterwards. An alert that repeats itself is
+        an alert you mute, and a muted alert is the same as no alert.</p>
+
+        <p>Four conditions are checked from pool state — range broken, range nearly broken,
+        volume below the benchmark, your share diluted by incoming liquidity — plus two dates that
+        pool state cannot show you: an incentive campaign ending, and a Pendle market expiring.</p>
+
+        <h3>When fees stop covering the bleed</h3>
+        <p>The sixth condition is the one with no equivalent elsewhere, and it asks a different
+        kind of question. The others ask whether something has <em>happened</em>. This one asks
+        whether the position is still structurally worth holding — because a pool can sit in the
+        middle of its range, pay a respectable APR, and still hand more to arbitrageurs over a
+        year than it collects in fees. Nothing in the price or the volume says so. It only appears
+        when the fee income is put next to <a href="#lvr">the bleed</a>.</p>
+
+        <p>It fires when fee income falls to within 20% of the bleed, and again if it falls below
+        it, so crossing from <em>clearing</em> to <em>barely clearing</em> to <em>not clearing</em>
+        tells you twice rather than once. The message carries the pair's measured volatility, what
+        it costs, what the fees pay, and the volatility at which the two would meet — which is the
+        number that tells you what has to change for the position to make sense again.</p>
+
+        <p>It declines to answer rather than guess. If
+        <a href="#bleed-screen">the volatility table</a> is stale, if the pair has too little
+        history,
+        or if the swap fee had to be assumed, you get a note saying so instead of a verdict. An
+        exit recommendation built on a guessed fee is worse than silence, because fee APR scales
+        linearly with that guess.</p>
+
+        <p>Two things it deliberately does not do. It does not count emissions, so a pool whose
+        incentives currently cover the gap still reports that its fees do not — a subsidy that
+        ends is not a reason the pool works. And it does not adjust for how tightly you have
+        concentrated: a narrower range multiplies the fees and the bleed by the same factor while
+        the price stays inside it, so the ratio is what you are left with either way.</p>`
     },
 
     emissions: {
