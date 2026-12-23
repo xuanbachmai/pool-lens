@@ -14,10 +14,10 @@
   .sc-filters > * { min-width: 0; }
   .sc-filters label { display: block; font-size: var(--t-2xs); color: var(--muted); }
   .sc-filters select, .sc-filters input[type=text] {
-    width: 100%; margin-top: 5px; padding: 8px 10px; border-radius: 8px;
+    width: 100%; margin-top: 5px; padding: 8px 10px; border-radius: var(--r-sm);
     border: 1px solid var(--line); background: var(--card-2); color: var(--text); font-size: var(--t-xs); }
   .sc-filters input[type=range] { width: 100%; margin-top: 7px; accent-color: var(--accent); }
-  .sc-filters .v { float: right; font-family: var(--mono); font-weight: 600; color: var(--text); }
+  .sc-filters .v { float: right; font-family: var(--mono); font-weight: var(--w-semi); color: var(--text); }
   .sc-checks { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 16px; font-size: var(--t-xs);
     color: var(--muted); }
   .sc-checks label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
@@ -27,7 +27,7 @@
 
   .sc-sub { font-size: var(--t-3xs); color: var(--muted); margin-top: 2px; }
   .rw-cell { min-width: 150px; }
-  .rw-bar { display: flex; height: 7px; border-radius: 99px; overflow: hidden;
+  .rw-bar { display: flex; height: 7px; border-radius: var(--r-pill); overflow: hidden;
     background: var(--card-2); border: 1px solid var(--line); }
   .rw-bar i { display: block; height: 100%; }
   .rw-base { background: var(--good); }

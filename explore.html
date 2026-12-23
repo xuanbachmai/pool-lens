@@ -19,23 +19,23 @@
 
   .ex-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 1px; margin-top: 18px; background: var(--line); border: 1px solid var(--line);
-    border-radius: 12px; overflow: hidden; }
+    border-radius: var(--r-md); overflow: hidden; }
   .ex-summary > div { background: var(--card); padding: 14px 16px; min-width: 0; }
   .ex-summary .k { font-size: var(--t-3xs); letter-spacing: 0.04em; text-transform: uppercase;
     color: var(--muted); }
-  .ex-summary .v { font-size: var(--t-xl); font-weight: 650; margin-top: 4px;
+  .ex-summary .v { font-size: var(--t-xl); font-weight: var(--w-semi); margin-top: 4px;
     font-variant-numeric: tabular-nums; }
   .ex-summary .s { font-size: var(--t-3xs); color: var(--muted); margin-top: 2px; }
 
   /* The share bar encodes composition in form, not only in a number. */
-  .ex-mix { display: flex; height: 8px; border-radius: 99px; overflow: hidden;
+  .ex-mix { display: flex; height: 8px; border-radius: var(--r-pill); overflow: hidden;
     background: var(--card-2); border: 1px solid var(--line); min-width: 90px; }
   .ex-mix i { display: block; height: 100%; }
   .ex-mix .earned { background: var(--good); }
   .ex-mix .emitted { background: var(--weak); }
 
   .ex-name { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-  .ex-name strong { font-weight: 620; }
+  .ex-name strong { font-weight: var(--w-semi); }
   .ex-row { cursor: pointer; }
   .ex-row:hover td { background: var(--card-2); }
   .ex-big { font-size: var(--t-3xs); color: var(--muted); }
@@ -43,7 +43,7 @@
   .ex-bar { position: relative; min-width: 80px; }
   /* A faint rail behind the TVL figure, so relative size reads without a separate chart. */
   .ex-bar .rail { position: absolute; left: 0; right: 0; bottom: -3px; height: 3px;
-    background: var(--accent); opacity: 0.35; border-radius: 99px; }
+    background: var(--accent); opacity: 0.35; border-radius: var(--r-pill); }
 
   @media (max-width: 560px) {
     .ex-summary .v { font-size: var(--t-lg); }

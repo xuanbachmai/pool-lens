@@ -15,15 +15,15 @@
   .lab-grid > * { min-width: 0; }
   .lab-ctrl { display: grid; gap: 15px; align-content: start; }
   .lab-ctrl label { display: block; font-size: var(--t-2xs); color: var(--muted); }
-  .lab-ctrl .lab-val { float: right; font-family: var(--mono); font-weight: 600; color: var(--text); }
+  .lab-ctrl .lab-val { float: right; font-family: var(--mono); font-weight: var(--w-semi); color: var(--text); }
   .lab-ctrl input[type=range] { width: 100%; margin-top: 7px; accent-color: var(--accent); }
   .lab-ctrl select {
-    width: 100%; margin-top: 5px; padding: 8px 10px; border-radius: 8px;
+    width: 100%; margin-top: 5px; padding: 8px 10px; border-radius: var(--r-sm);
     border: 1px solid var(--line); background: var(--card-2); color: var(--text); font-size: var(--t-xs);
   }
 
   svg.lab { width: 100%; height: auto; background: var(--card-2);
-            border: 1px solid var(--line); border-radius: 10px; }
+            border: 1px solid var(--line); border-radius: var(--r-md); }
   svg.lab text { fill: var(--muted); font-size: var(--t-3xs); font-family: var(--mono); }
   svg.lab .lg { stroke: var(--line); stroke-width: 1; }
   svg.lab .lzero { stroke: var(--muted); stroke-width: 1; opacity: .7; }
@@ -40,10 +40,10 @@
 
   .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: var(--t-2xs);
             color: var(--muted); margin-top: 10px; }
-  .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px;
+  .legend i { display: inline-block; width: 14px; height: 3px; border-radius: var(--r-xs);
               vertical-align: middle; margin-right: 6px; }
   .eq { font-family: var(--mono); font-size: var(--t-md); background: var(--card-2);
-        border: 1px solid var(--line); border-radius: 8px; padding: 10px 13px;
+        border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 13px;
         margin: 12px 0 0; overflow-x: auto; }
   .nav { display: flex; gap: 14px; align-items: baseline; margin-bottom: 8px; font-size: var(--t-xs); }
   .nav a { color: var(--accent); text-decoration: none; }
