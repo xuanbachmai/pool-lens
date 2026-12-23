@@ -9,13 +9,20 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap">
 <link rel="stylesheet" href="css/app.css">
 <style>
+  /*
+   * The screener gets a wider shell than the rest of the site. It carries 11 columns, and at
+   * the shared 1080px the table measured 1017px inside a 990px box -- so the product's main
+   * view scrolled sideways by 27px on a full desktop window, losing a column. The prose above
+   * it is still capped at 68ch by header.top p, so only the table takes the extra width.
+   */
+  .wrap { max-width: 1240px; }
+
   .sc-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
     gap: 14px; margin-top: 16px; }
   .sc-filters > * { min-width: 0; }
   .sc-filters label { display: block; font-size: var(--t-2xs); color: var(--muted); }
   .sc-filters select, .sc-filters input[type=text] {
-    width: 100%; margin-top: 5px; padding: 8px 10px; border-radius: var(--r-sm);
-    border: 1px solid var(--line); background: var(--card-2); color: var(--text); font-size: var(--t-xs); }
+    width: 100%; margin-top: var(--s-1); }
   .sc-filters input[type=range] { width: 100%; margin-top: 7px; accent-color: var(--accent); }
   .sc-filters .v { float: right; font-family: var(--mono); font-weight: var(--w-semi); color: var(--text); }
   .sc-checks { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 16px; font-size: var(--t-xs);
@@ -230,5 +237,6 @@
 <script src="js/llama.js"></script>
 <script src="js/ask.js"></script>
 <script src="js/screener.js"></script>
+<script src="js/figuretext.js"></script>
 </body>
 </html>

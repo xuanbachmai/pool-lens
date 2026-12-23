@@ -12,6 +12,22 @@
   /* Page-specific: the demo's charts and control grid. */
   .lab-grid { display: grid; grid-template-columns: 300px 1fr; gap: 22px; align-items: start; }
   @media (max-width: 800px) { .lab-grid { grid-template-columns: 1fr; } }
+  /*
+   * Below this width the chart is narrower than its own labels need. The figures are drawn into
+   * a 600-unit viewBox and scaled to fit, and js/figuretext.js now holds the text at a real
+   * 14px however far the drawing shrinks -- which is correct, but at 285px of card the axis
+   * ticks then collide with the axis titles, because the margins inside the viewBox were sized
+   * when that text rendered at about 6px.
+   *
+   * Giving the figure a floor of 560 units keeps the text-to-chart proportion close to what it
+   * is on a desktop and lets the card scroll the overflow. The honest fix is to redraw each
+   * figure at its container's width so the margins recompute; that means changing six drawing
+   * modules and is not done here.
+   */
+  @media (max-width: 720px) {
+    .lab-grid > * { overflow-x: auto; }
+    svg.lab { min-width: 560px; }
+  }
   .lab-grid > * { min-width: 0; }
   .lab-ctrl { display: grid; gap: 15px; align-content: start; }
   .lab-ctrl label { display: block; font-size: var(--t-2xs); color: var(--muted); }
@@ -265,5 +281,6 @@
 <script src="js/analyze.js"></script>
 <script src="js/swap.js"></script>
 <script src="js/lab.js"></script>
+<script src="js/figuretext.js"></script>
 </body>
 </html>

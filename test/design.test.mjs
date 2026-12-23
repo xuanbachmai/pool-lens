@@ -221,10 +221,103 @@ suite('design — the dark-mode weight correction is undone in light mode');
   check('the correction is a nudge, not a jump', darkWeight - lightWeight <= 50,
     `got ${darkWeight} vs ${lightWeight}`);
 
-  // The top highlight is what separates a card from the page on a dark field. On a white
-  // card it is invisible, so light mode drops it and lets the shadow carry the elevation.
-  check('light mode drops the top highlight', /--edge:\s*none/.test(light));
-  check('dark mode has one', /--edge:\s*inset/.test(root));
+  /*
+   * The top highlight separates a card from the page on a dark field, and is invisible on a
+   * white one, so light mode paints nothing. It must still be a SHADOW, never the keyword
+   * 'none'.
+   *
+   * Every surface here is written `box-shadow: var(--elev-N), var(--edge)`. box-shadow is a
+   * comma-separated list and 'none' is only legal as the entire value, so '--edge: none'
+   * produced '<shadow>, none' -- invalid, and the browser threw away the whole declaration.
+   * Light mode silently lost every elevation, and because .btn:focus-visible pairs its ring
+   * with 'outline: none' in a separate declaration that survived, buttons lost their visible
+   * keyboard focus entirely. This test asserted '--edge: none' at the time, so it certified
+   * the bug. The invariant is about composition, not about which value looks right.
+   */
+  const edgeOf = (block) => (String(block).match(/--edge:\s*([^;]+);/) || [])[1];
+  for (const [mode, block] of [['dark', root], ['light', light]]) {
+    const v = (edgeOf(block) || '').trim();
+    check(`${mode} mode defines --edge`, !!v);
+    check(`${mode} mode's --edge is a shadow, not the keyword none`,
+      v !== 'none', `got \`${v}\`, which voids every box-shadow list it appears in`);
+    check(`${mode} mode's --edge is an inset`, /^inset\b/.test(v), `got \`${v}\``);
+  }
+  // Dark paints a real highlight; light paints a transparent placeholder.
+  check('dark mode actually paints the highlight', /rgba\(255/.test(edgeOf(root)));
+  check('light mode paints nothing visible',
+    /transparent|rgba\([^)]*,\s*0\s*\)/.test(edgeOf(light)), edgeOf(light));
+}
+
+/* ------------------------------------------------------------ contrast */
+
+suite('design — both palettes meet WCAG AA');
+{
+  /*
+   * This suite exists because the light palette shipped broken and nothing noticed. The light
+   * block overrode the surfaces and the text but NOT --accent, --good, --ok, --weak or --bad,
+   * so five colours picked against a #0c0f16 field were being painted on a #f6f7fb one. They
+   * measured 1.74 to 3.22 against the 4.5 they needed: every verdict, confidence badge and
+   * warning failed AA for anyone whose system is set to light. Dark mode measured 5.45 to
+   * 10.32 throughout, which is exactly why reading one palette told us nothing about the other.
+   *
+   * Ratios are computed from the stylesheet, so the numbers below are the shipped ones.
+   */
+  const app = read('css/app.css');
+
+  function blockAfter(source, marker) {
+    const start = source.indexOf(marker);
+    if (start === -1) return null;
+    const open = source.indexOf('{', start);
+    let depth = 0;
+    for (let i = open; i < source.length; i++) {
+      if (source[i] === '{') depth++;
+      else if (source[i] === '}' && --depth === 0) return source.slice(open + 1, i);
+    }
+    return null;
+  }
+  const tokensIn = (block) => {
+    const out = {};
+    for (const m of String(block).matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{3,8})\s*;/g)) {
+      out[m[1]] = m[2];
+    }
+    return out;
+  };
+
+  const toRgb = (h) => { h = h.replace('#', '');
+    if (h.length === 3) h = [...h].map((c) => c + c).join('');
+    return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)); };
+  const lum = (h) => { const [r, g, b] = toRgb(h).map((c) => {
+      c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b);
+    return Math.round(((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)) * 100) / 100; };
+
+  const dark = tokensIn(blockAfter(app, ':root'));
+  const lightOverrides = tokensIn(blockAfter(app, '@media (prefers-color-scheme: light)'));
+  // Light inherits anything it does not override -- which was the whole bug.
+  const light = Object.assign({}, dark, lightOverrides);
+
+  for (const [mode, t] of [['dark', dark], ['light', light]]) {
+    for (const surface of ['bg', 'card', 'card-2']) {
+      for (const ink of ['text', 'muted', 'accent', 'good', 'ok', 'weak', 'bad']) {
+        if (!t[ink] || !t[surface]) { check(`${mode}: ${ink} and ${surface} are defined`, false); continue; }
+        const r = ratio(t[ink], t[surface]);
+        check(`${mode}: ${ink} on ${surface} reaches 4.5:1`, r >= 4.5,
+          `measured ${r}:1 (${t[ink]} on ${t[surface]})`);
+      }
+    }
+  }
+
+  // The primary button paints white on a fill, so the fill is what must carry the contrast --
+  // not --accent, which is a text colour and only reaches 3.16 behind white.
+  for (const name of ['accent-fill', 'accent-fill-hover']) {
+    const v = dark[name];
+    check(`--${name} exists`, !!v);
+    if (v) check(`white on --${name} reaches 4.5:1`, ratio('#ffffff', v) >= 4.5,
+      `measured ${ratio('#ffffff', v)}:1`);
+  }
+  check('the button fill is not the link accent',
+    dark['accent-fill'] !== dark.accent);
 }
 
 report();
