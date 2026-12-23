@@ -40,7 +40,7 @@
     text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 9px; }
   .ac-ico { width: 18px; height: 18px; border-radius: var(--r-xs); background: var(--card-2);
     border: 1px solid var(--line); display: grid; place-items: center;
-    font-family: var(--mono); font-size: var(--t-3xs); color: var(--accent); }
+    font-family: var(--mono); font-size: var(--t-2xs); color: var(--accent); }
   .ac-side ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
   .ac-side a { display: block; padding: 6px 10px; border-radius: var(--r-sm); font-size: var(--t-xs);
     color: var(--muted); text-decoration: none; line-height: 1.4; }
@@ -73,7 +73,7 @@
     gap: 13px; align-items: start; margin: 0; }
   .steps > li::before { content: counter(s); width: 25px; height: 25px; border-radius: 50%;
     background: var(--card-2); border: 1px solid var(--line); display: grid; place-items: center;
-    font-family: var(--mono); font-size: var(--t-3xs); color: var(--muted); }
+    font-family: var(--mono); font-size: var(--t-2xs); color: var(--muted); }
   .steps p { margin: 3px 0 0; font-size: var(--t-sm); color: var(--muted); }
 
   /* Callouts: note, warning, takeaway. */
@@ -99,7 +99,7 @@
     border: 1px solid var(--line); background: var(--card); color: var(--text);
     text-decoration: none; font-size: var(--t-sm); font-weight: var(--w-semi); }
   .ac-pager a:hover { border-color: var(--accent); }
-  .ac-pager a span { display: block; font-size: var(--t-3xs); text-transform: uppercase;
+  .ac-pager a span { display: block; font-size: var(--t-2xs); text-transform: uppercase;
     letter-spacing: 0.05em; color: var(--muted); font-weight: var(--w-body); margin-bottom: 3px; }
   .ac-pager .next { text-align: right; }
 

@@ -105,9 +105,9 @@ LP.hero = (function () {
     stroke="var(--line)" stroke-width="1" fill="none"/>
   <line x1="${M.l}" y1="${M.t + PH}" x2="${M.l + PW}" y2="${M.t + PH}"
     stroke="var(--line)" stroke-width="1" fill="none"/>
-  <text x="${M.l + PW / 2}" y="${H - 10}" text-anchor="middle" font-size="12"
+  <text x="${M.l + PW / 2}" y="${H - 10}" text-anchor="middle" font-size="var(--t-2xs)"
     fill="var(--muted)" font-family="var(--sans)">tokens of the asset that fell</text>
-  <text x="15" y="${M.t + PH / 2}" text-anchor="middle" font-size="12" fill="var(--muted)"
+  <text x="15" y="${M.t + PH / 2}" text-anchor="middle" font-size="var(--t-2xs)" fill="var(--muted)"
     font-family="var(--sans)" transform="rotate(-90 15 ${M.t + PH / 2})">tokens of the one that rose</text>
 
   <!-- the gap between holding and the pool: this is the loss -->
@@ -118,7 +118,7 @@ LP.hero = (function () {
   <!-- what holding would have been worth -->
   <line x1="${px(ch.x0)}" y1="${py(ch.y0)}" x2="${px(ch.x1)}" y2="${py(ch.y1)}"
     stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="5 4" fill="none"/>
-  <text x="${px(ch.x1) - 4}" y="${py(ch.y1) - 10}" text-anchor="end" font-size="12.5"
+  <text x="${px(ch.x1) - 4}" y="${py(ch.y1) - 10}" text-anchor="end" font-size="var(--t-2xs)"
     fill="var(--muted)" font-family="var(--sans)">if you had just held</text>
 
   <!-- the constant-product curve itself -->
@@ -128,23 +128,23 @@ LP.hero = (function () {
   <!-- where you started -->
   <circle cx="${px(X0)}" cy="${py(Y0)}" r="5" fill="var(--bg)"
     stroke="var(--accent)" stroke-width="2.5"/>
-  <text x="${px(X0) + 12}" y="${py(Y0) - 8}" font-size="12.5" fill="var(--text)"
+  <text x="${px(X0) + 12}" y="${py(Y0) - 8}" font-size="var(--t-2xs)" fill="var(--text)"
     font-family="var(--sans)">you deposit here</text>
 
   <!-- where the pool put you after the move -->
   <circle cx="${px(x1)}" cy="${py(y1)}" r="5.5" fill="var(--bad)"/>
-  <text x="${px(x1) + 13}" y="${py(y1) + 5}" font-size="12.5" fill="var(--text)"
+  <text x="${px(x1) + 13}" y="${py(y1) + 5}" font-size="var(--t-2xs)" fill="var(--text)"
     font-family="var(--sans)">the price moves ${MOVE}×</text>
 
   <!-- the measured loss -->
   <g transform="translate(${M.l + 14}, ${M.t + 8})">
-    <text x="0" y="14" font-size="26" font-weight="650" fill="var(--bad)"
+    <text x="0" y="14" font-size="var(--t-2xl)" font-weight="650" fill="var(--bad)"
       font-family="var(--mono)">${lossPct}%</text>
-    <text x="0" y="33" font-size="12.5" fill="var(--muted)"
+    <text x="0" y="33" font-size="var(--t-2xs)" fill="var(--muted)"
       font-family="var(--sans)">behind holding, before any fees</text>
   </g>
 
-  <text x="${M.l + PW}" y="${M.t + PH - 8}" text-anchor="end" font-size="12.5"
+  <text x="${M.l + PW}" y="${M.t + PH - 8}" text-anchor="end" font-size="var(--t-2xs)"
     fill="var(--accent)" font-family="var(--mono)" opacity="0.75">x · y = k</text>
 </svg>`;
   }

@@ -51,7 +51,7 @@ suite('design — the scales are defined');
   const app = read('css/app.css');
   const declared = (name) => new RegExp(`^\\s*--${name}:`, 'm').test(app);
 
-  check('there is a type scale', ['t-3xs', 't-2xs', 't-xs', 't-sm', 't-md', 't-lg',
+  check('there is a type scale', ['t-2xs', 't-xs', 't-sm', 't-md', 't-lg',
     't-xl', 't-2xl', 't-3xl', 't-4xl', 't-5xl'].every(declared));
   check('there is a radius scale',
     ['r-xs', 'r-sm', 'r-md', 'r-lg', 'r-xl', 'r-pill'].every(declared));
@@ -71,11 +71,12 @@ suite('design — the scales are defined');
   check('the spacing steps ascend',
     spacing.every((n, i) => i === 0 || n > spacing[i - 1]));
 
-  // The floor is the whole point of the type scale; 13px was chosen after measuring that
-  // 36% of the screener rendered at or below it.
+  // The floor only holds if there is no step below it to reach for: a 13px step existed for
+  // exactly one pass, and a quarter of the screener drifted back onto it. Reinstating --t-3xs
+  // fails here, which is the point.
   const sizes = [...app.matchAll(/^\s*--t-[0-9a-z]+:\s*(\d+)px;/gm)].map((m) => Number(m[1]));
-  check('no step on the type scale is below 13px',
-    sizes.length === 11 && Math.min(...sizes) === 13,
+  check('no step on the type scale is below 14px',
+    sizes.length === 10 && Math.min(...sizes) === 14,
     `got ${sizes.join(', ')}`);
 }
 
@@ -119,6 +120,40 @@ suite('design — no component bypasses a scale');
   }
   check('no literal font-weight anywhere', weightOffenders.length === 0,
     weightOffenders.slice(0, 6).join(' | '));
+}
+
+/* --------------------------------------------- the figures, which are not CSS */
+
+suite('design — the drawn figures use the scale too');
+{
+  /*
+   * This suite originally looked only at stylesheets, and the previous pass reported that no
+   * off-scale size remained anywhere in the project. That was true of the CSS and false of the
+   * app: the SVG figures set size as a presentation attribute from JavaScript, and they were
+   * still carrying 11px and 11.5px -- the exact sizes the pass claimed to have removed, on the
+   * axis labels of a teaching course. A check that cannot see where the text actually comes
+   * from will keep certifying that.
+   *
+   * These attributes take var() the same way fill and font-family already did, so there is no
+   * reason for a number to appear here.
+   */
+  const jsFiles = readdirSync(join(ROOT, 'js')).filter((f) => f.endsWith('.js'));
+  const offenders = [];
+  let drawn = 0;
+  for (const f of jsFiles) {
+    const src = readFileSync(join(ROOT, 'js', f), 'utf8');
+    for (const m of src.matchAll(/font-size\s*=\s*["']([^"']+)["']/g)) {
+      drawn++;
+      if (!m[1].includes('var(--t-')) offenders.push(`js/${f}: font-size="${m[1]}"`);
+    }
+    // The same trap in a style string rather than an attribute.
+    for (const m of src.matchAll(/font-size:\s*([0-9.]+(?:px|pt))/g)) {
+      offenders.push(`js/${f}: ${m[0]}`);
+    }
+  }
+  check('the drawing code sets some sizes at all', drawn > 0, `found ${drawn}`);
+  check('every drawn font-size comes from the scale', offenders.length === 0,
+    offenders.slice(0, 8).join(' | '));
 }
 
 /* ------------------------------------------------------------- the fonts */

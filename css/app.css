@@ -37,14 +37,19 @@
     --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 
     /*
-     * One scale, eleven steps, floor of 13px.
+     * One scale, ten steps, floor of 14px.
      *
-     * The previous floor was 11px, and 36% of every text node on the screener measured 13px or
+     * The original floor was 11px, and 36% of every text node on the screener measured 13px or
      * under -- 60 nodes at 11px, 88 at 11.5, 242 at 12. Contrast was never the problem (muted
-     * text measured 6.39:1, comfortably past AA); size was. Nothing is smaller than 13px now,
-     * and the sizes that carry real content start at 15px.
+     * text measured 6.39:1, comfortably past AA); size was.
+     *
+     * The first fix raised the floor to 13px and left a --t-3xs step there, which turned out to
+     * be a floor in name only: having the step available meant it kept getting used, and after
+     * the component pass a quarter of the screener had drifted back down onto it. The step is
+     * gone rather than merely discouraged, because a scale enforces nothing if its smallest
+     * value is still within reach. Measured after: zero text nodes at or below 13px on any
+     * page, where there were 428 of 1180 before any of this.
      */
-    --t-3xs: 13px;
     --t-2xs: 14px;
     --t-xs:  15px;
     --t-sm:  16px;
@@ -286,7 +291,7 @@
    * of numbers rather than a heading -- so it drops to the small step, where the letterspacing
    * it already had is doing the work it was meant for.
    */
-  .card h4 { margin: var(--s-5) 0 var(--s-2); font-size: var(--t-3xs); color: var(--muted);
+  .card h4 { margin: var(--s-5) 0 var(--s-2); font-size: var(--t-2xs); color: var(--muted);
              font-weight: var(--w-semi); text-transform: uppercase; letter-spacing: 0.07em; }
   .card > p.muted { margin: 6px 0 var(--s-4); }
   .muted { color: var(--muted); font-size: var(--t-sm); }
@@ -303,7 +308,7 @@
    */
   .tag, .pill {
     display: inline-flex; align-items: center; gap: var(--s-1);
-    font-size: var(--t-3xs); font-weight: var(--w-medium);
+    font-size: var(--t-2xs); font-weight: var(--w-medium);
     padding: 3px 10px; border-radius: var(--r-pill);
     background: var(--card-2); border: 1px solid var(--line); color: var(--muted);
     white-space: nowrap;
@@ -378,12 +383,12 @@
    * figures can be read across in one pass, and a label that wraps in one tile and not the
    * next drops that tile's number half a line below its neighbours, which breaks the scan.
    */
-  .m-label { display: block; font-size: var(--t-3xs); color: var(--muted);
+  .m-label { display: block; font-size: var(--t-2xs); color: var(--muted);
     margin-bottom: var(--s-1); text-transform: uppercase; letter-spacing: 0.06em;
     line-height: 1.35; min-height: calc(2 * 1.35em); }
   .m-value { display: block; font-family: var(--mono); font-size: var(--t-xl);
     font-weight: var(--w-semi); letter-spacing: -0.02em; line-height: 1.2; }
-  .m-sub { display: block; font-size: var(--t-3xs); color: var(--muted);
+  .m-sub { display: block; font-size: var(--t-2xs); color: var(--muted);
     margin-top: var(--s-1); line-height: 1.45; }
 
   /* assumptions */
@@ -412,7 +417,7 @@
    * enough to the 16px body beneath to compete with it; dropping a step and widening the
    * tracking separates them by role rather than by size alone.
    */
-  th { font-size: var(--t-3xs); color: var(--muted); font-weight: var(--w-semi);
+  th { font-size: var(--t-2xs); color: var(--muted); font-weight: var(--w-semi);
        text-transform: uppercase; letter-spacing: 0.07em; }
   td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
   tr.total td { border-bottom: 0; border-top: 2px solid var(--line); font-weight: var(--w-bold); }
@@ -502,7 +507,7 @@
                        padding: 9px 12px; background: var(--card); align-items: baseline; }
   .wi-out-list span { font-size: var(--t-xs); color: var(--muted); }
   .wi-out-list strong { font-family: var(--mono); font-size: var(--t-md); }
-  .wi-out-list em { grid-column: 1 / -1; font-style: normal; font-size: var(--t-3xs); color: var(--muted); }
+  .wi-out-list em { grid-column: 1 / -1; font-style: normal; font-size: var(--t-2xs); color: var(--muted); }
   .wi-delta { font-family: var(--mono); }
   .wi-delta.flat { color: var(--muted); }
 
@@ -514,13 +519,13 @@
 
   svg.tornado { width: 100%; height: auto; }
   svg.tornado .tl { fill: var(--text); font-size: var(--t-2xs); font-family: inherit; }
-  svg.tornado .tv { fill: var(--muted); font-size: var(--t-3xs); font-family: var(--mono); }
+  svg.tornado .tv { fill: var(--muted); font-size: var(--t-2xs); font-family: var(--mono); }
   svg.tornado .tb { fill: color-mix(in srgb, var(--accent) 55%, transparent);
                     stroke: var(--accent); stroke-width: 1; }
   svg.tornado .tbase { stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 3 3; opacity: 0.65; }
 
-  table.heatgrid th { font-size: var(--t-3xs); }
-  table.heatgrid th em { font-style: normal; font-weight: var(--w-body); font-size: var(--t-3xs); }
+  table.heatgrid th { font-size: var(--t-2xs); }
+  table.heatgrid th em { font-style: normal; font-weight: var(--w-body); font-size: var(--t-2xs); }
   table.heatgrid td.heat { font-size: var(--t-2xs); padding: 7px 8px; }
 
   /* ------------------------------------------------------ formulas panel */
@@ -556,7 +561,7 @@
     border-color: color-mix(in srgb, var(--weak) 45%, var(--line)); }
   svg.impact { width: 100%; height: auto; background: var(--card-2);
     border: 1px solid var(--line); border-radius: var(--r-md); }
-  svg.impact text { fill: var(--muted); font-size: var(--t-3xs); font-family: var(--mono); }
+  svg.impact text { fill: var(--muted); font-size: var(--t-2xs); font-family: var(--mono); }
   svg.impact .eg { stroke: var(--line); stroke-width: 1; }
   svg.impact .eline { fill: none; stroke: var(--accent); stroke-width: 2.2; }
   svg.impact .emark { stroke: var(--text); stroke-width: 1.2; stroke-dasharray: 3 3; opacity: .6; }
@@ -608,7 +613,7 @@
 .strat-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .strat-top strong { font-size: var(--t-md); }
 .strat p { margin: 6px 0 0; font-size: var(--t-xs); color: var(--muted); line-height: 1.55; }
-.strat-tag { font-size: var(--t-3xs); text-transform: uppercase; letter-spacing: .05em;
+.strat-tag { font-size: var(--t-2xs); text-transform: uppercase; letter-spacing: .05em;
   padding: 2px 8px; border-radius: var(--r-pill); border: 1px solid var(--line); white-space: nowrap; }
 .strat-tag.do { color: var(--good); border-color: color-mix(in srgb, var(--good) 45%, var(--line)); }
 .strat-tag.consider { color: var(--weak); border-color: color-mix(in srgb, var(--weak) 45%, var(--line)); }
@@ -627,7 +632,7 @@ li.alert.fired { border-color: color-mix(in srgb, var(--weak) 55%, var(--line));
   background: color-mix(in srgb, var(--weak) 10%, var(--card-2)); }
 .alert-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
 .alert-top strong { font-size: var(--t-sm); }
-.alert-flag { font-size: var(--t-3xs); text-transform: uppercase; letter-spacing: .05em;
+.alert-flag { font-size: var(--t-2xs); text-transform: uppercase; letter-spacing: .05em;
   color: var(--weak); white-space: nowrap; }
 li.alert p { margin: 5px 0 0; font-size: var(--t-xs); color: var(--muted); line-height: 1.55; }
 
@@ -687,7 +692,7 @@ li.alert p { margin: 5px 0 0; font-size: var(--t-xs); color: var(--muted); line-
 .exec-ctl-row label { display: block; font-size: var(--t-xs); color: var(--muted); }
 .exec-ctl-row input[type=number] { display: block; margin-top: var(--s-1);
   font-family: var(--mono); width: 9em; }
-.exec-ctl-row em { display: block; font-style: normal; font-size: var(--t-3xs); margin-top: 4px;
+.exec-ctl-row em { display: block; font-style: normal; font-size: var(--t-2xs); margin-top: 4px;
   opacity: .8; max-width: 24em; }
 
 /* Push the share/export actions away from the presets they sit beside. */
@@ -705,7 +710,7 @@ li.alert p { margin: 5px 0 0; font-size: var(--t-xs); color: var(--muted); line-
 .pd-part { display: grid; grid-template-columns: minmax(0,13em) 1fr auto; gap: 12px;
   align-items: center; font-size: var(--t-xs); }
 .pd-label { color: var(--muted); }
-.pd-label em { font-style: normal; font-size: var(--t-3xs); color: var(--weak); }
+.pd-label em { font-style: normal; font-size: var(--t-2xs); color: var(--weak); }
 .pd-bar { height: 8px; border-radius: var(--r-pill); background: var(--card-2);
   border: 1px solid var(--line); overflow: hidden; }
 .pd-bar i { display: block; height: 100%; }
@@ -980,7 +985,7 @@ th.sortable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2
 /* A control that will ask for an account says so before it is clicked. */
 .btn.needs-account::after {
   content: "\00a0\00b7 account";
-  font-size: var(--t-3xs); opacity: 0.7; letter-spacing: 0.02em;
+  font-size: var(--t-2xs); opacity: 0.7; letter-spacing: 0.02em;
 }
 
 .auth-overlay {

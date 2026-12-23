@@ -36,18 +36,18 @@ LP.academyFigures = (function () {
       grid.push(`<line x1="${M.l}" y1="${y.toFixed(1)}" x2="${M.l + PW}" y2="${y.toFixed(1)}"
         stroke="var(--line)" stroke-width="1" fill="none"/>`);
       grid.push(`<text x="${M.l - 9}" y="${(y + 4).toFixed(1)}" text-anchor="end"
-        font-size="11" fill="var(--muted)" font-family="var(--mono)">${t.label}</text>`);
+        font-size="var(--t-2xs)" fill="var(--muted)" font-family="var(--mono)">${t.label}</text>`);
     }
     for (const t of xTicks) {
       const x = M.l + t.p * PW;
       grid.push(`<line x1="${x.toFixed(1)}" y1="${M.t}" x2="${x.toFixed(1)}" y2="${M.t + PH}"
         stroke="var(--line)" stroke-width="1" fill="none" opacity="0.45"/>`);
       grid.push(`<text x="${x.toFixed(1)}" y="${M.t + PH + 18}" text-anchor="middle"
-        font-size="11" fill="var(--muted)" font-family="var(--mono)">${t.label}</text>`);
+        font-size="var(--t-2xs)" fill="var(--muted)" font-family="var(--mono)">${t.label}</text>`);
     }
-    grid.push(`<text x="${M.l + PW / 2}" y="${H - 6}" text-anchor="middle" font-size="11"
+    grid.push(`<text x="${M.l + PW / 2}" y="${H - 6}" text-anchor="middle" font-size="var(--t-2xs)"
       fill="var(--muted)">${xLabel}</text>`);
-    grid.push(`<text x="14" y="${M.t + PH / 2}" text-anchor="middle" font-size="11"
+    grid.push(`<text x="14" y="${M.t + PH / 2}" text-anchor="middle" font-size="var(--t-2xs)"
       fill="var(--muted)" transform="rotate(-90 14 ${M.t + PH / 2})">${yLabel}</text>`);
     return grid.join('');
   }
@@ -55,7 +55,7 @@ LP.academyFigures = (function () {
   const dot = (x, y, label, align) => `
     <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" fill="var(--accent)"/>
     <text x="${(x + (align === 'left' ? -9 : 9)).toFixed(1)}" y="${(y - 9).toFixed(1)}"
-      text-anchor="${align === 'left' ? 'end' : 'start'}" font-size="11.5"
+      text-anchor="${align === 'left' ? 'end' : 'start'}" font-size="var(--t-2xs)"
       fill="var(--text)" font-family="var(--mono)">${label}</text>`;
 
   const svg = (inner, title) => `
@@ -167,7 +167,7 @@ LP.academyFigures = (function () {
     }
 
     const legend = `
-      <g font-size="11" font-family="var(--mono)">
+      <g font-size="var(--t-2xs)" font-family="var(--mono)">
         <line x1="${M.l + 8}" y1="${M.t + 12}" x2="${M.l + 30}" y2="${M.t + 12}"
           stroke="var(--weak)" stroke-width="2" stroke-dasharray="4 3" fill="none"/>
         <text x="${M.l + 36}" y="${M.t + 16}" fill="var(--muted)">gas, fixed</text>
