@@ -314,20 +314,49 @@ LP.positions = (function () {
   const DS_CHAIN = { base: 'base', bsc: 'bsc', eth: 'ethereum', arbitrum: 'arbitrum',
     optimism: 'optimism', polygon_pos: 'polygon' };
 
-  /** Token prices in dollars, from each token's deepest market. Sends token addresses only. */
-  async function tokenPrices(chain, tokens) {
+  const MAX_SINGLES = 20;
+
+  /**
+   * Token prices in dollars, from each token's deepest market. Sends token addresses only.
+   *
+   * A request for thirty tokens returns about thirty markets, not one per token, so some come
+   * back with nothing: USDT on Polygon was one. Those are asked for again on their own. A market
+   * also prices the token on its other side, which is how most stablecoins appear.
+   *
+   * With an errors list, a request that fails twice is reported there and the prices that did
+   * arrive are kept.
+   */
+  async function tokenPrices(chain, tokens, errors) {
     const out = {};
     const want = [...new Set(tokens.map((t) => t.toLowerCase()))];
-    for (let i = 0; i < want.length; i += 30) {
-      const res = await fetch('https://api.dexscreener.com/tokens/v1/' + DS_CHAIN[chain] + '/' +
-        want.slice(i, i + 30).join(','));
+    const take = (t, usd, depth) => {
+      t = String(t || '').toLowerCase();
+      if (want.includes(t) && usd > 0 && isFinite(usd) && (!out[t] || depth > out[t].depth)) out[t] = { usd, depth };
+    };
+    const get = async (list) => {
+      const res = await fetch('https://api.dexscreener.com/tokens/v1/' + DS_CHAIN[chain] + '/' + list.join(','));
       if (!res.ok) throw new Error('prices returned HTTP ' + res.status);
-      for (const pair of await res.json()) {
-        const t = ((pair.baseToken || {}).address || '').toLowerCase();
-        const usd = parseFloat(pair.priceUsd);
-        const depth = (pair.liquidity || {}).usd || 0;
-        if (t && usd > 0 && (!out[t] || depth > out[t].depth)) out[t] = { usd, depth };
+      return res.json();
+    };
+    const ask = async (list) => {
+      let pairs;
+      try {
+        pairs = await get(list).catch(() => new Promise((r) => setTimeout(r, 1000)).then(() => get(list)));
+      } catch (e) {
+        if (!errors) throw e;
+        errors.push('Some dollar values are missing: ' + (e.message || e));
+        return;
       }
+      for (const pair of pairs) {
+        const usd = parseFloat(pair.priceUsd), depth = (pair.liquidity || {}).usd || 0;
+        take((pair.baseToken || {}).address, usd, depth);
+        take((pair.quoteToken || {}).address, usd / parseFloat(pair.priceNative), depth);
+      }
+    };
+    for (let i = 0; i < want.length; i += 30) await ask(want.slice(i, i + 30));
+    if (want.length > 1) {
+      const left = want.filter((t) => !out[t]).slice(0, MAX_SINGLES);
+      for (let i = 0; i < left.length; i += 5) await Promise.all(left.slice(i, i + 5).map((t) => ask([t])));
     }
     return out;
   }
@@ -372,10 +401,7 @@ LP.positions = (function () {
       ? await batchCall(chain, slip.map((p) => ({ to: p.pool, data: SEL.fee }))) : [];
     slip.forEach((p, i) => { if (fees[i]) p.feeTier = Number(toBig(word(fees[i], 0))) / 10000; });
 
-    let usd = {};
-    try { usd = await tokenPrices(chain, tokens); } catch (e) {
-      if (errors) errors.push('Dollar values are missing: ' + (e.message || e));
-    }
+    const usd = await tokenPrices(chain, tokens, errors || []);
 
     live.forEach((p, i) => {
       if (!slots[i] || dec[p.token0] === null || dec[p.token1] === null) return;
@@ -384,6 +410,8 @@ LP.positions = (function () {
       if (!h) return;
       Object.assign(p, h);
       const $ = dollarPrices((usd[p.token0] || {}).usd, (usd[p.token1] || {}).usd, h.price);
+      p.usd0 = $ ? $.usd0 : null;
+      p.usd1 = $ ? $.usd1 : null;
       p.valueUsd = $ ? h.amount0 * $.usd0 + h.amount1 * $.usd1 : null;
       p.fees0 = owed[i] ? Number(toBig(word(owed[i], 0))) / Math.pow(10, dec[p.token0]) : null;
       p.fees1 = owed[i] ? Number(toBig(word(owed[i], 1))) / Math.pow(10, dec[p.token1]) : null;
@@ -724,6 +752,6 @@ LP.positions = (function () {
 
   const chains = () => Object.keys(RPC);
 
-  return { scan, scanAll, depth, tryDepth, STATE_VIEW, readChain, enrich, holdings, dollarPrices, holders, FARMS, scanConcentrated, scanLpTokens, candidatePools, resolveSymbols, decodeSymbol, chains, RPC, MANAGERS,
+  return { scan, scanAll, batchCall, tokenPrices, depth, tryDepth, STATE_VIEW, readChain, enrich, holdings, dollarPrices, holders, FARMS, scanConcentrated, scanLpTokens, candidatePools, resolveSymbols, decodeSymbol, chains, RPC, MANAGERS,
            MAX_NFTS, MAX_POOLS, _enc: { padAddr, padNum, word, toInt24, toBig } };
 })();

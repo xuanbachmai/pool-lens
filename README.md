@@ -479,10 +479,11 @@ Filters live in the URL hash, short keys, defaults omitted:
 and reproduces the same result count. There's a CSV export of exactly the rows on screen, derived
 columns included.
 
-## The pools in your wallet
+## Your wallet
 
-`book.html` finds the liquidity positions a wallet holds. Connect one, or paste any address: the
-only wallet request ever made is `eth_requestAccounts`, so there is nothing to sign.
+`book.html` shows what an address holds: its pool positions, its other tokens, and a chart of each
+day the page was opened. Connect a wallet, or paste any address: the only wallet request ever made
+is `eth_requestAccounts`, so there is nothing to sign.
 
 It reads Ethereum, Base, BSC, Arbitrum, OP Mainnet and Polygon in parallel from public nodes, and
 covers Uniswap v3, PancakeSwap v3 including positions staked in its farms, and Aerodrome Slipstream.
@@ -490,9 +491,19 @@ For each one: what it is worth, whether it is in range, and the exact fees waiti
 simulating the contract's own `collect` call rather than from an estimate. **Analyse with my
 numbers** opens the pool with that position's real size and range already filled in.
 
-The address and positions stay in this browser until **Forget it** is pressed. The nodes it asks do
-see the address. Not covered: Uniswap v4 positions, positions staked in Aerodrome gauges or other
-vaults, and unclaimed farm rewards.
+**Tokens** (`js/tokens.js`). About 2,200 balances are read through Multicall3 in a dozen requests.
+What to ask for comes from `data/tokens.json`, built by `tools/token-list.mjs` from the public
+Uniswap and PancakeSwap lists and kept only where the contract agrees about its decimals. A token
+needs a market with $10,000 in it to be priced; the rest are listed outside the total.
+
+**Day by day** (`js/history.js`). One row a day in `localStorage`, the last complete reading of the
+day winning. An incomplete reading is never written, because it would look like a loss. Beside it,
+each position's first amounts and the fees built up since are kept, which gives its result against
+holding from the contract's own figures.
+
+Everything stays in this browser until **Forget it** is pressed. The nodes it asks do see the
+address. Not covered: Uniswap v4 positions, positions staked in Aerodrome gauges or other vaults,
+unclaimed farm rewards, lending, and tokens on neither list.
 
 ## Your book
 
@@ -707,7 +718,7 @@ npm test
 ```
 
 No dependencies — a small harness loads the browser modules into a fake `window` and runs
-assertions against them. Over 1,000 checks across 16 files in `test/`, from the maths
+assertions against them. Over 1,000 checks across 17 files in `test/`, from the maths
 (`math.test.mjs`) to wallet positions (`positions.test.mjs`) and the alert job
 (`alerts.test.mjs`).
 

@@ -276,7 +276,6 @@ LP.portfolio = (function () {
   function init() {
     if (window.LP && LP.scanui) { LP.scanui.mount(drawScan); drawScan(); }
     load();
-    // Redraw when the session changes, so signing in opens the book without a reload.
   }
 
   return { init, load, render, totals, urgency, state };

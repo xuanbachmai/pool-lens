@@ -1,5 +1,6 @@
 /*
- * The wallet panel: every pool position an address holds, on every chain, in dollars.
+ * The wallet panel: what an address holds on every chain, in dollars. Its pool positions first,
+ * then its other tokens, and a line for each day the page was opened.
  *
  * It needs an address, not a wallet. Connecting fills the address in; pasting one does the same
  * job and works for addresses you do not own. Either way the address is remembered in this
@@ -25,6 +26,9 @@ LP.scanui = (function () {
     state: 'idle',        // idle | scanning | done
     progress: '',
     result: null,
+    tokens: null,         // null while they are being read
+    note: null,           // why today was not written down
+    forgetting: false,
     run: 0,               // so a slow scan of one address cannot overwrite a later one
     sweep: { chain: 'base', state: 'idle', result: null, error: null }
   };
@@ -41,9 +45,9 @@ LP.scanui = (function () {
     const busy = local.state === 'scanning';
 
     return `<section class="card scan">
-      <h3>Pools in your wallet</h3>
-      <p class="muted">Finds your liquidity positions on ${LP.positions.chains().length} chains and
-      shows what each is worth, whether it is still earning, and the fees waiting for you.</p>
+      <h3>What this wallet holds</h3>
+      <p class="muted">Reads pool positions and tokens on ${LP.positions.chains().length} chains: what each
+      is worth, whether a pool is still earning, and the fees waiting for you.</p>
 
       <div class="scan-controls">
         ${LP.wallet.available() ? `<button class="btn" id="scanConnect" type="button"
@@ -52,16 +56,64 @@ LP.scanui = (function () {
           placeholder="${LP.wallet.available() ? 'or paste any address' : 'Paste any wallet address'}"
           value="${esc(addr || '')}" aria-label="Wallet address">
         <button class="btn secondary" id="scanGo" type="button" ${busy ? 'disabled' : ''}>
-          ${busy ? 'Reading…' : 'Show positions'}</button>
+          ${busy ? 'Reading…' : 'Show wallet'}</button>
       </div>
       <p class="fineprint">Reads the address only. It never asks for a signature or a transaction.
-        ${addr ? 'Remembered in this browser. <button class="linklike" id="scanForget" type="button">Forget it</button>' : ''}</p>
+        ${addr && !local.forgetting ? 'Remembered in this browser. <button class="linklike" id="scanForget" type="button">Forget it</button>' : ''}</p>
+      ${local.forgetting ? `<div class="callout warn" role="alert"><strong>This also deletes
+        ${LP.history.rows(addr).length} recorded days for this address.</strong> They are only in this
+        browser and cannot be brought back.
+        <p><button class="btn secondary" id="scanForgetYes" type="button">Delete them and forget it</button>
+        <button class="linklike" id="scanForgetNo" type="button">Keep it</button></p></div>` : ''}
 
       ${w.error ? `<p class="scan-error" role="alert">${esc(w.error)}</p>` : ''}
       ${busy ? `<p class="muted scan-progress" role="status">${esc(local.progress || 'Reading the chains…')}</p>` : ''}
-      ${local.state === 'done' ? renderResult(local.result) : ''}
-      ${addr && local.state === 'done' ? renderSweep() : ''}
+      ${local.state === 'done' ? renderSummary(addr) + renderResult(local.result) + renderTokens() +
+        renderSweep() + renderLimits() : ''}
     </section>`;
+  }
+
+  /** The whole wallet in four figures, then the days before this one. */
+  function renderSummary(addr) {
+    const u = U(), r = local.result, t = local.tokens;
+    const all = r.positions, out = all.filter((p) => p.inRange === false);
+    const unpriced = all.filter((p) => !(p.valueUsd >= 0) || p.valueUsd === null).length;
+    const pools = sum(all, 'valueUsd'), fees = sum(all, 'feesUsd');
+    const held = t ? sum(t.tokens, 'valueUsd') : 0;
+    const priced = t ? t.tokens.filter((x) => x.valueUsd !== null).length : 0;
+    return `${renderProblems(r.errors.concat(t ? t.errors : []))}
+      <div class="metrics">
+        ${metric('Everything found', t ? u.usd(pools + fees + held) : 'Reading…', !t ? 'tokens are still being read'
+          : r.errors.length || t.errors.length ? 'part of it could not be read' : 'pools, fees and tokens')}
+        ${metric('In pools', u.usd(pools), all.length + ' position' + (all.length === 1 ? '' : 's') +
+          (unpriced ? ', ' + unpriced + ' without a price' : ''))}
+        ${metric('Fees to collect', u.usd(fees), 'not counting farm rewards')}
+        ${metric('Other tokens', t ? u.usd(held) : 'Reading…', t ? priced + ' with a price' : '')}
+        ${all.length ? metric('Out of range', out.length + ' of ' + all.length,
+          out.length ? u.usd(sum(out, 'valueUsd')) + ' earning nothing' : 'every pool is earning',
+          out.length ? 'weak' : 'good') : ''}
+      </div>
+      ${t ? LP.history.render(addr, local.note) : ''}`;
+  }
+
+  function renderTokens() {
+    const t = local.tokens, u = U();
+    if (!t) return '<h4>Tokens</h4><p class="muted" role="status">Reading token balances…</p>';
+    const main = t.tokens.filter((x) => x.valueUsd >= DUST);
+    const dust = t.tokens.filter((x) => x.valueUsd !== null && x.valueUsd < DUST);
+    const none = t.tokens.filter((x) => x.valueUsd === null);
+    const table = (list) => `<div class="table-scroll"><table><thead><tr><th>Token</th><th>Chain</th>
+      <th class="num">Amount</th><th class="num">Price</th><th class="num">Value</th></tr></thead><tbody>
+      ${list.map((x) => `<tr><td><strong>${esc(x.symbol || '')}</strong></td><td>${esc(label(x.chain))}</td>
+        <td class="num">${x.amount >= 1000 ? u.int(x.amount) : u.price(x.amount)}</td><td class="num">${x.usd === null ? 'No price' : '$' + u.price(x.usd)}</td>
+        <td class="num">${x.valueUsd === null ? '' : u.usd(x.valueUsd)}</td></tr>`).join('')}</tbody></table></div>`;
+    return `<h4>Tokens</h4>
+      ${main.length ? table(main) : `<p class="muted">None worth ${u.usd(DUST)} or more among the
+        ${u.int(t.checked)} tokens checked.</p>`}
+      ${dust.length ? `<details><summary>${dust.length} under ${u.usd(DUST)}</summary>${table(dust)}</details>` : ''}
+      ${none.length ? `<details><summary>${none.length} without a price</summary>
+        <p class="muted">No market with at least ${u.usd(LP.tokens.MIN_DEPTH)} in it, so any price would be a guess.
+        These are not in the total.</p>${table(none)}</details>` : ''}`;
   }
 
   const sum = (list, k) => list.reduce((a, p) => a + (p[k] || 0), 0);
@@ -69,11 +121,9 @@ LP.scanui = (function () {
 
   function renderResult(r) {
     const u = U();
-    const problems = renderProblems(r);
     if (!r.positions.length) {
-      return `${problems}<div class="callout"><strong>No open concentrated positions found.</strong>
-        That covers Uniswap v3, PancakeSwap v3 with its farms, and Aerodrome Slipstream. Anything
-        listed below under what this cannot see could still be there.</div>${renderLimits()}`;
+      return `<h4>Pools</h4><p class="muted">No open positions found in Uniswap v3, PancakeSwap v3 or its
+        farms, or Aerodrome Slipstream. What this cannot see is listed at the end.</p>`;
     }
 
     // Out of range first: that money is earning nothing.
@@ -81,37 +131,27 @@ LP.scanui = (function () {
       (a.inRange === false ? 0 : 1) - (b.inRange === false ? 0 : 1) || (b.valueUsd || 0) - (a.valueUsd || 0));
     const dust = all.filter((p) => p.valueUsd !== null && p.valueUsd < DUST && !(p.feesUsd >= DUST));
     const main = all.filter((p) => !dust.includes(p));
-    const out = all.filter((p) => p.inRange === false);
-    const unpriced = all.filter((p) => !(p.valueUsd >= 0)).length;
 
     return `
-      ${problems}
-      <div class="metrics">
-        ${metric('In pools', u.usd(sum(all, 'valueUsd')), all.length + ' position' + (all.length === 1 ? '' : 's') +
-          (unpriced ? ', ' + unpriced + ' without a price' : ''))}
-        ${metric('Fees to collect', u.usd(sum(all, 'feesUsd')), 'not counting farm rewards')}
-        ${metric('Out of range', out.length + ' of ' + all.length,
-          out.length ? u.usd(sum(out, 'valueUsd')) + ' earning nothing' : 'everything is earning',
-          out.length ? 'weak' : 'good')}
-      </div>
+      <h4>Pools</h4>
       <div class="pf-list">${main.map(renderRow).join('')}</div>
       ${dust.length ? `<details class="scan-dust"><summary>${dust.length} under ${u.usd(DUST)}</summary>
         <div class="pf-list">${dust.map(renderRow).join('')}</div></details>` : ''}
       ${r.truncated.length ? `<div class="callout warn"><strong>Only the first
         ${LP.positions.MAX_NFTS} positions were read.</strong>
         ${r.truncated.map((t) => esc(t.dex) + ' on ' + esc(label(t.chain)) + ' reports ' + u.int(t.total)).join('; ')}.
-        That many usually means a protocol or a vault rather than a wallet.</div>` : ''}
-      ${renderLimits()}`;
+        That many usually means a protocol or a vault rather than a wallet.</div>` : ''}`;
   }
 
   /** A chain that failed is not a chain with nothing on it. */
-  function renderProblems(r) {
-    if (!r.errors.length) return '';
+  function renderProblems(errors) {
+    if (!errors.length) return '';
     const by = {};
-    r.errors.forEach((e) => { (by[e.chain] = by[e.chain] || []).push(e.message); });
+    // One unreachable node fails every question put to it. Give the reason once, not each question.
+    errors.forEach((e) => { (by[e.chain] = by[e.chain] || []).push(e.message.replace(/^.* could not be read: /, '')); });
     return `<div class="callout warn" role="alert"><strong>This list may be incomplete.</strong>
-      ${Object.keys(by).map((c) => esc(label(c)) + ': ' + esc(by[c].join(' '))).join('<br>')}
-      <br>Wait a minute and press Show positions again.</div>`;
+      ${Object.keys(by).map((c) => esc(label(c)) + ': ' + esc([...new Set(by[c])].join(' '))).join('<br>')}
+      <br>Wait a minute and press Show wallet again.</div>`;
   }
 
   /*
@@ -133,6 +173,7 @@ LP.scanui = (function () {
     const f = facing(p);
     const known = p.lo > 0;
     const full = known && f.hi / f.lo > 1e6;
+    const vs = LP.history.versus(LP.wallet.address(), p, local.result.at);
     return `
       <div class="pf-row ${p.inRange === false ? 'urgent' : ''}">
         <div class="pf-main">
@@ -151,6 +192,8 @@ LP.scanui = (function () {
             <span>${full ? 'covers the full range' : '<em>range</em> ' + u.price(f.lo) + ' to ' + u.price(f.hi)}</span>
             <span><em>now</em> ${u.price(f.now)} ${esc(f.b || '')}</span>
             ${p.feesUsd > 0 ? '<span><em>fees to collect</em> <b class="up">' + u.usd(p.feesUsd) + '</b></span>' : ''}
+            ${vs ? '<span><em>against holding since ' + new Date(vs.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) +
+              '</em> <b class="' + (vs.pct < 0 ? 'down' : 'up') + '">' + u.signedPct(vs.pct, 2) + '</b></span>' : ''}
           </div>`}
         </div>
         <div class="pf-net">
@@ -196,7 +239,9 @@ LP.scanui = (function () {
     return `<p class="fineprint"><strong>What this cannot see.</strong> Uniswap v4, whose contract
       does not list what an address owns. Aerodrome positions staked for rewards. Anything inside a
       vault or auto-compounder. Any DEX other than Uniswap v3, PancakeSwap v3 and Aerodrome
-      Slipstream. Balances come from public nodes, which see the address; prices come from
+      Slipstream. Money lent, borrowed or staked elsewhere. Tokens that are not on the public
+      Uniswap or PancakeSwap lists and not in one of your pools, which also keeps scam airdrops
+      out. Balances come from public nodes, which see the address; prices come from
       DexScreener, which sees only the tokens.</p>`;
   }
 
@@ -221,6 +266,9 @@ LP.scanui = (function () {
     const run = ++local.run;
     local.state = 'scanning';
     local.progress = '';
+    local.tokens = null;
+    local.note = null;
+    local.forgetting = false;
     local.sweep = { chain: local.sweep.chain, state: 'idle', result: null, error: null };
     onChange();
 
@@ -235,6 +283,35 @@ LP.scanui = (function () {
     local.state = 'done';
     LP.wallet.rememberPositions(result);
     onChange();
+
+    // After the pools, not beside them: both ask the same public nodes, which count requests.
+    let tokens;
+    try { tokens = await LP.tokens.scanAll(addr, result.positions); }
+    catch (e) { tokens = { tokens: [], checked: 0, errors: [{ chain: 'Tokens', message: e.message || String(e) }] }; }
+    if (run !== local.run) return;
+    local.tokens = tokens;
+    const whole = !result.errors.length && !tokens.errors.length && result.positions.every((p) => p.price > 0);
+    if (!whole) local.note = 'This reading was not written down, because part of the wallet could not be read.';
+    LP.history.record(addr, whole ? { pools: sum(result.positions, 'valueUsd'),
+      fees: sum(result.positions, 'feesUsd'), tokens: sum(tokens.tokens, 'valueUsd') } : null,
+      result.positions, result.at);
+    onChange();
+  }
+
+  function forget() {
+    LP.history.clear(LP.wallet.address());
+    LP.wallet.forget();
+    local.run++;
+    Object.assign(local, { state: 'idle', result: null, tokens: null, note: null, forgetting: false });
+    onChange();
+  }
+
+  function download() {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([LP.history.csv(LP.wallet.address())], { type: 'text/csv' }));
+    a.download = 'pool-lens-history-' + LP.history.dayOf(Date.now()) + '.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
   async function sweep() {
@@ -260,7 +337,13 @@ LP.scanui = (function () {
       const now = document.activeElement;
       if (now && now.id && now.closest('.scan')) held = now.id;
       else if (now && now !== document.body) held = null;      // they moved on: leave them there
+      // Whatever was unfolded stays unfolded when the tokens arrive under it.
+      const open = [...document.querySelectorAll('.scan details[open] > summary')].map((s) => s.textContent);
       if (rerender) rerender();
+      document.querySelectorAll('.scan details > summary').forEach((s) => {
+        if (open.includes(s.textContent)) s.parentElement.open = true;
+      });
+      LP.history.draw(LP.wallet.address());
       const el = held && document.getElementById(held);
       if (el && !el.disabled) { el.focus({ preventScroll: true }); held = null; }
     };
@@ -269,12 +352,12 @@ LP.scanui = (function () {
       if (id === 'scanGo') await go();
       if (id === 'sweepGo') await sweep();
       if (id === 'scanForget') {
-        LP.wallet.forget();
-        local.run++;
-        local.state = 'idle';
-        local.result = null;
-        onChange();
+        // One day can be read again tomorrow. More than that is a record nobody can rebuild.
+        if (LP.history.rows(LP.wallet.address()).length > 1) { local.forgetting = true; onChange(); } else forget();
       }
+      if (id === 'scanForgetYes') forget();
+      if (id === 'scanForgetNo') { local.forgetting = false; onChange(); }
+      if (id === 'histCsv') download();
       if (id === 'scanConnect') {
         const a = await LP.wallet.connect();
         const f = document.getElementById('scanAddr');

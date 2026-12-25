@@ -627,8 +627,8 @@ LP.handbook = (function () {
     },
 
     scan: {
-      nav: 'Pools in your wallet',
-      title: 'Pools in your wallet',
+      nav: 'Your wallet',
+      title: 'Your wallet',
       body: `
         <p>Connect a wallet on the <a href="book.html">Book page</a>, or paste any address, and the
         tool finds its concentrated liquidity positions on six chains at once: Ethereum, Base, BSC,
@@ -651,13 +651,33 @@ LP.handbook = (function () {
         without collecting anything. Dollar prices come from DexScreener. If a token's quoted price
         disagrees with the pool by more than double, the position is shown without a value.</p>
 
+        <h3>Your other tokens</h3>
+        <p>A chain cannot be asked what an address owns, only whether it owns a given token. So the
+        page checks about 2,200 tokens from the public Uniswap and PancakeSwap lists, the chain's
+        own coin, and both tokens of every pool you are in. A token needs a market with at least
+        $10,000 in it to be given a price. Below that it is listed, but left out of the total.</p>
+
+        <h3>Day by day</h3>
+        <p>Each time you open the page, that day's total is written down in your browser, and from
+        the second day it is drawn as a chart. Days you do not open it are not recorded, because
+        free public nodes do not keep old balances. A reading with a part missing is not written
+        either, since it would look like a loss.</p>
+        <p>The chart is what you have, not what you made: money you add or withdraw moves it too.
+        For what a pool made, use the line under each position. It compares the position, plus the
+        fees built up since it was first seen, with holding the tokens it had on that day, both at
+        today's prices. Adding or removing liquidity starts that comparison again. If you collect
+        fees between visits, any that built up after your last visit and before you collected are
+        not counted, so the true figure can be a little higher.</p>
+
         <h3>What is remembered</h3>
-        <p>The address and its last reading stay in this browser until you press Forget it. The
-        reading is used for a day. The public nodes see the address you look up; nobody else is
+        <p>The address, its last reading and its recorded days stay in this browser until you press
+        Forget it, and clearing your browser data removes them too. You can download the days as a
+        CSV file. The analyser uses the last reading for a day. The public nodes see the address you look up; nobody else is
         sent it.</p>
 
         <h3>What it cannot see</h3>
-        <p>Uniswap v4 positions, because that contract does not list what an address owns. Aerodrome
+        <p>Money lent, borrowed or staked in other apps. Tokens on neither public list.
+        Uniswap v4 positions, because that contract does not list what an address owns. Aerodrome
         positions staked for rewards. Anything inside a vault or auto-compounder. Other DEXes.
         PancakeSwap positions staked in its farms <em>are</em> found, though their CAKE rewards are
         not counted. Simple LP tokens have a separate check, which only covers the busiest pools on

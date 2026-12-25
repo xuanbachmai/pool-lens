@@ -55,16 +55,21 @@ jobs:
         continue-on-error: true
         run: node tools/token-vol.mjs
 
+      # The tokens the wallet page looks for. It refuses to write a list that lost a fifth of a chain.
+      - name: Rebuild the token list
+        continue-on-error: true
+        run: node tools/token-list.mjs
+
       - name: Make sure the app still works with the regenerated data
         run: npm test
 
       - name: Commit the regenerated data
         run: |
-          if [[ -n "$(git status --porcelain js/categories.js data/token-vol.json)" ]]; then
+          if [[ -n "$(git status --porcelain js/categories.js data/token-vol.json data/tokens.json)" ]]; then
             git config user.name  "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add js/categories.js data/token-vol.json
-            git commit -m "chore: refresh category map and token volatility [skip ci]"
+            git add js/categories.js data/token-vol.json data/tokens.json
+            git commit -m "chore: refresh category map, token volatility and token list [skip ci]"
             git push
           else
             echo "Nothing changed."
