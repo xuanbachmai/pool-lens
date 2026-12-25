@@ -209,7 +209,7 @@ suite('design — the dark-mode weight correction is undone in light mode');
   }
 
   const root = blockAfter(app, ':root');
-  const light = blockAfter(app, '@media (prefers-color-scheme: light)');
+  const light = blockAfter(app, ':root[data-theme="light"]');
   check('both blocks are found', !!root && !!light);
 
   const bodyIn = (block) => Number((String(block).match(/--w-body:\s*(\d+)/) || [])[1]);
@@ -293,7 +293,7 @@ suite('design — both palettes meet WCAG AA');
     return Math.round(((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)) * 100) / 100; };
 
   const dark = tokensIn(blockAfter(app, ':root'));
-  const lightOverrides = tokensIn(blockAfter(app, '@media (prefers-color-scheme: light)'));
+  const lightOverrides = tokensIn(blockAfter(app, ':root[data-theme="light"]'));
   // Light inherits anything it does not override -- which was the whole bug.
   const light = Object.assign({}, dark, lightOverrides);
 
@@ -381,6 +381,8 @@ suite('design -- one identity on every page');
     check(f + ' carries the shared navigation', links(f) === first && first.split(' ').length === htmlFiles.length, links(f));
     check(f + ' marks itself as the current page',
       new RegExp('href="' + f + '" aria-current="page"').test(navOf(f)) && (navOf(f).match(/aria-current/g) || []).length === 1);
+    check(f + ' applies the chosen theme before it paints',
+      read(f).indexOf('js/theme.js') > 0 && read(f).indexOf('js/theme.js') < read(f).indexOf('<body'));
     check(f + ' requests the heading face', /family=Archivo:wdth,wght@/.test(read(f)));
   }
   check('no label is set in capitals', styles.every((s) => !/text-transform:\s*uppercase/.test(s.css)),

@@ -58,6 +58,14 @@ suite('waterline: a pool\'s picture agrees with its analysis');
   check('with neither it draws nothing', W.renderPool({ il: { realised: null, feeYieldOverHold: null } }) === '');
 }
 
+suite('waterline: two charts on one page do not share a gradient');
+{
+  const id = () => W.draw(W.model({ fee: 0.05 }), 600, 260).match(/linearGradient class="sea-grad" id="(\w+)"[\s\S]*fill="url\(#(\w+)\)"/);
+  const a = id(), b = id();
+  check('each land refers to its own gradient', a && b && a[1] === a[2] && b[1] === b[2]);
+  check('and the two differ', a && b && a[1] !== b[1]);
+}
+
 suite('waterline: small numbers are not rounded into a contradiction');
 {
   const realised = { feePct: 0.004, ilPct: LP.analyze.ilV2(1.19) * 100, priceRatio: 1.19, windowDays: 30 };

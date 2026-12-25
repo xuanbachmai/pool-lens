@@ -56,7 +56,15 @@ LP.waterline = (function () {
   // Which moves get a label, most useful first. Later ones are dropped when they would collide.
   const TICKS = [0, 100, -50, 200, -67, 900, -90, 25, -20, 50, -33, 10, -10, 5, -5];
 
+  /*
+   * Each drawing names its own gradient. Two can be on the page at once, an id resolves to the
+   * first, and once there is a result the first is inside the hidden landing chart, which paints
+   * nothing: the dry land in every verdict came out empty.
+   */
+  let drawn = 0;
+
   function draw(m, W, H) {
+    const land = 'seaLand' + (++drawn);
     const top = 72, bottom = 34;
     const PH = H - top - bottom;
     const edge = m.at(m.span);
@@ -117,9 +125,12 @@ LP.waterline = (function () {
     return `<svg class="sea-svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img"
       aria-label="${range}. ${m.net === null ? '' : `At a price move of ${move(m.ratio)} you are ${pc(m.net)} ${
         m.net < 0 ? 'behind' : 'ahead of'} holding.`}">
+      <defs><linearGradient class="sea-grad" id="${land}" x1="0" y1="0" x2="0" y2="1"><stop/><stop offset="1"/></linearGradient></defs>
+      ${ticks.map((t) => `<line class="sea-grid" x1="${n(t.tx)}" y1="${top - 14}" x2="${n(t.tx)}" y2="${n(y0)}"/>`).join('')}
       ${bands.join('')}
       <path class="sea-bed" d="M0 ${n(floor)} L${line(pts)} L${W} ${n(floor)} Z"/>
-      ${dry.length ? `<path class="sea-land" d="M${line(dry)} L${n(x(hi))} ${n(y0)} L${n(x(lo))} ${n(y0)} Z"/>` : ''}
+      <path class="sea-ridge" d="M${line(pts)}"/>
+      ${dry.length ? `<path class="sea-land" fill="url(#${land})" d="M${line(dry)} L${n(x(hi))} ${n(y0)} L${n(x(lo))} ${n(y0)} Z"/>` : ''}
       <line class="sea-surface" x1="0" y1="${n(y0)}" x2="${W}" y2="${n(y0)}"/>
       <text class="sea-hold" x="${W > 900 ? 24 : 12}" y="${n(y0 - 9)}" font-size="var(--t-2xs)">Holding</text>
       <text class="sea-range" x="${n(W / 2)}" y="${n(y(m.fee) - 44)}" text-anchor="middle"

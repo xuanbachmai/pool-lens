@@ -6,26 +6,27 @@
  */
 
   /*
-   * The palette is a nautical chart's: water blues for the page and everything you can act on,
-   * buff for dry land, and magenta for hazards -- the colour charts reserve for them because
-   * nothing else on the sheet is magenta. Here that means one thing: money lost. Keep it so.
+   * Light on a deep violet field. Violet is the ground and the fills, cyan is anything you can
+   * act on, mint is money made and pink is money lost. Pink means only that; keep it so.
+   * Dark is the identity and the default. Light is a choice, made with js/theme.js.
    */
   :root {
-    --bg: #082032;
-    --card: #0d2a40;
-    --card-2: #143650;
-    --line: #2a5270;
-    --text: #e6f1f7;
-    --muted: #9fbccd;
-    --accent: #74c7ee;
-    --good: #5fd3a2;
-    --ok: #a5d46a;
-    --weak: #f2bd5c;
-    --bad: #ff8abf;
+    --bg: #090818;
+    --card: #121029;
+    --card-2: #1c1940;
+    --line: #363069;
+    --text: #efeeff;
+    --muted: #aba7d8;
+    --accent: #5ce1ff;
+    --good: #3df2b0;
+    --ok: #b6ef5c;
+    --weak: #ffc657;
+    --bad: #ff6fa8;
     /* The waterline figure: dry land, the submerged bed, and water darkening with depth. */
-    --land: #e3c878;
-    --bed: #35566a;
-    --sea-1: #134a6d; --sea-2: #10405f; --sea-3: #0d3651; --sea-4: #0a2c44;
+    --land: #3df2b0;
+    --land-2: #22b8e6;
+    --bed: #15113a;
+    --sea-1: #3d2dc0; --sea-2: #30239a; --sea-3: #251b78; --sea-4: #1b1459;
     /*
      * Inter for text and figures, JetBrains Mono for addresses, code and formulas.
      *
@@ -134,8 +135,8 @@
      * fill and 6.37 on the hover. Both work on either page colour, because the contrast that
      * matters here is against the label, not the page.
      */
-    --accent-fill: #0d6aa3;
-    --accent-fill-hover: #0a5685;
+    --accent-fill: #5a3df0;
+    --accent-fill-hover: #4a2fd6;
 
     /* Solid first, halo second. The halo alone, at 36%, was under 2:1 against the page, where
        a focus indicator needs 3:1. */
@@ -149,10 +150,9 @@
      */
     color-scheme: dark;
   }
-  @media (prefers-color-scheme: light) {
-    :root {
-      --bg: #e9f3f8; --card: #ffffff; --card-2: #eef5f9; --line: #c0d5e0;
-      --text: #0d2536; --muted: #47606f;
+  :root[data-theme="light"] {
+      --bg: #f3f2ff; --card: #ffffff; --card-2: #f1efff; --line: #d3cdf4;
+      --text: #15122e; --muted: #57527e;
 
       /*
        * The dark-mode corrections have to come back off here, or light mode inherits a fix for
@@ -167,14 +167,14 @@
        * confidence badge and warning on the site failed AA for anyone whose OS is set to light.
        * These are the same hues re-chosen for a white ground: 5.38 to 6.54 on card and card-2.
        */
-      --accent: #0a5a8c;
-      --good: #17654a;
-      --ok: #4a6508;
+      --accent: #4a2fd6;
+      --good: #086b4b;
+      --ok: #466200;
       --weak: #7d4f00;
-      --bad: #b01062;
-      --land: #f0d58a;
-      --bed: #8fa9b5;
-      --sea-1: #cfe6f2; --sea-2: #b9daeb; --sea-3: #a2cce2; --sea-4: #8bbdd8;
+      --bad: #b8125e;
+      --land: #2fd6a0;
+      --bed: #a79ddf;
+      --sea-1: #ddd7ff; --sea-2: #cfc7ff; --sea-3: #bfb5fc; --sea-4: #aea2f7;
 
       --w-body: 400;
       --w-medium: 500;
@@ -196,7 +196,6 @@
 
       color-scheme: light;
     }
-  }
   * { box-sizing: border-box; scrollbar-color: var(--line) transparent; }
   a { color: var(--accent); }
   body {
@@ -1132,7 +1131,10 @@ th.sortable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2
 .topnav a { display: inline-flex; align-items: center; min-height: 32px; color: var(--muted); text-decoration: none; }
 .topnav a:hover { color: var(--text); }
 .topnav-sep { width: 1px; height: 13px; background: var(--line); }
-.topbar .nav-auth { margin-left: auto; }
+.theme-switch { margin-left: auto; min-height: 32px; padding: 0; border: 0; background: none; cursor: pointer;
+  color: var(--muted); font-size: var(--t-xs); }
+.theme-switch:hover { color: var(--text); }
+.topbar .nav-auth { margin-left: 0; }
 
 .hero .wrap { padding-bottom: 0; }
 .hero-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--s-8); align-items: end; }
@@ -1151,7 +1153,13 @@ th.sortable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2
 .sea-svg { display: block; }
 .sea-w0 { fill: var(--sea-1); } .sea-w1 { fill: var(--sea-2); }
 .sea-w2 { fill: var(--sea-3); } .sea-w3 { fill: var(--sea-4); }
-.sea-bed { fill: var(--bed); } .sea-land { fill: var(--land); }
+.sea-bed { fill: var(--bed); }
+.sea-grad stop { stop-color: var(--land); } .sea-grad stop + stop { stop-color: var(--land-2); }
+.sea-ridge { fill: none; stroke: color-mix(in srgb, var(--accent) 60%, var(--accent-fill)); stroke-width: 2; }
+.sea-grid { stroke: var(--line); stroke-width: 1; }
+/* The one glow on the site: the surface, and the part of the curve above it. */
+.sea-surface, .sea-land { filter: drop-shadow(0 0 10px color-mix(in srgb, var(--land-2) 55%, transparent)); }
+:root[data-theme="light"] .sea-surface, :root[data-theme="light"] .sea-land { filter: none; }
 .sea-surface { stroke: var(--accent); stroke-width: 2; }
 .sea-svg text { font-family: var(--sans); fill: var(--text); }
 .sea-svg .sea-hold { fill: var(--accent); font-weight: var(--w-medium); }
@@ -1199,7 +1207,9 @@ body.has-result .hero-search { margin-bottom: var(--s-6); }
 @media (max-width: 560px) {
   .wrap { padding-left: var(--s-4); padding-right: var(--s-4); }
   .topbar { margin-bottom: var(--s-5); gap: var(--s-2) var(--s-4); }
-  .topnav { gap: 0 var(--s-4); }
+  /* Logo, theme and account share the first line; the links get the next. */
+  .topnav { gap: 0 var(--s-4); order: 1; width: 100%; }
+  .topbar .nav-auth:empty { display: none; }
   .topnav-sep { display: none; }
   .topbar .nav-auth { margin-left: 0; width: auto; }
   header.top h1 { font-size: var(--t-3xl); }

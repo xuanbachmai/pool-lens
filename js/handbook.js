@@ -234,7 +234,7 @@ LP.handbook = (function () {
           <li><strong>Dry land</strong> is whatever rises above the surface: the prices at which
             you are ahead of holding. Its two edges are the break-even moves.</li>
           <li><strong>The marker</strong> is where the pool actually ended up. Below the surface
-            it turns magenta and shows how far under you would be.</li>
+            it turns pink and shows how far under you would be.</li>
         </ul>
         <h3>What it assumes</h3>
         <p>In a verdict it uses the fees and the price move of the past window, so it agrees with

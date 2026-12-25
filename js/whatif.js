@@ -330,7 +330,7 @@ LP.whatif = (function () {
 
     return `
       <p class="muted">Net return versus holding, over ${Math.round(p.T)} days, for every combination
-      of price move (columns) and daily volume (rows). Green beats holding; magenta does not.</p>
+      of price move (columns) and daily volume (rows). Green beats holding; pink does not.</p>
       <table class="heatgrid">
         <thead><tr><th>Volume \\ price move</th>${moves.map((mv) =>
           '<th class="num">' + (mv > 0 ? '+' : '') + mv + '%</th>').join('')}</tr></thead>
