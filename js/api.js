@@ -254,9 +254,36 @@ LP.api = (function () {
       return null;
     });
     const list = res && res.data && res.data.attributes ? res.data.attributes.ohlcv_list : null;
-    if (!list || !list.length) return [];
-    return list
-      .map((r) => ({ t: r[0] * 1000, o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[5] }))
+    return dailyBars(list, pool);
+  }
+
+  /** What one quote token is worth in dollars, or null if the source does not say. */
+  function quoteUsd(pool) {
+    if (pool.quotePriceUsd > 0) return pool.quotePriceUsd;
+    if (pool.basePriceUsd > 0 && pool.basePriceInQuote > 0) return pool.basePriceUsd / pool.basePriceInQuote;
+    return null;
+  }
+
+  /**
+   * Raw OHLCV rows to daily bars, with volume in DOLLARS.
+   *
+   * Prices are requested in the quote token, because impermanent loss depends on the ratio of
+   * the two. The same request returns volume in the quote token too, and everything downstream
+   * divides it by a TVL in dollars. For a pool quoted in USDC those are the same number, which
+   * is how this went unnoticed; for one quoted in WBNB it understated volume, and every past-fee
+   * figure built on it, by the price of BNB -- 148,774 where the pool had traded $68.6M.
+   *
+   * The conversion uses today's quote price for every day, so older days are off by however far
+   * the quote token has moved since. Exact figures need a second request per pool against a rate
+   * limit that already bites, and the provenance panel says which this is.
+   *
+   * With no price to convert by, volume is null: unknown, which is not the same as none.
+   */
+  function dailyBars(list, pool) {
+    const usd = quoteUsd(pool);
+    return (list || [])
+      .map((r) => ({ t: r[0] * 1000, o: +r[1], h: +r[2], l: +r[3], c: +r[4],
+        v: usd === null ? null : +r[5] * usd }))
       .filter((b) => Number.isFinite(b.c) && b.c > 0)
       .sort((a, b) => a.t - b.t);
   }
@@ -283,7 +310,7 @@ LP.api = (function () {
   }
 
   return {
-    resolvePool, crossCheck, history, siblingPools, gtSearch, gtPool, gtTokenPools, dsSearch,
+    resolvePool, crossCheck, history, dailyBars, siblingPools, gtSearch, gtPool, gtTokenPools, dsSearch,
     shapeGtPool, NetworkError, RateLimitError
   };
 })();

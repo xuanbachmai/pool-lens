@@ -250,7 +250,8 @@ LP.analyze = (function () {
       const ilPct = ilV2(r) * 100;
       // Fees over the same window, using actual historical volume but current TVL.
       const volWindow = stats.volumeSumLast(n);
-      const feePct = tvl > 0 ? (volWindow * lpFeeFrac / tvl) * 100 : null;
+      const known = slice.every((b) => b.v !== null);
+      const feePct = tvl > 0 && known ? (volWindow * lpFeeFrac / tvl) * 100 : null;
       realised = {
         windowDays: n,
         priceRatio: r,

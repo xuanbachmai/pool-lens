@@ -246,4 +246,24 @@ check('a 25x move is not',
   LP.position.performance(baseResult,
     Object.assign({}, pos, { entryPrice: pos.entryPrice * 25 })).plausible === false);
 
+/* ------------------------------------------------- volume is in dollars */
+
+suite('historical volume is dollars whatever the pool is quoted in');
+{
+  const A = loadLP(['util', 'parse', 'fees', 'backtest', 'swap', 'analyze', 'model', 'api']);
+  // Real rows for USDT/WBNB on BSC. The source gives the same day in dollars as 68,636,768.
+  const day = [1798070400, 0.0022026693, 0.0022120695, 0.0021187787, 0.0021561034, 148774.4280801454];
+  const bnb = { basePriceUsd: 0.9992, basePriceInQuote: 0.0021523, quotePriceUsd: 464.2 };
+  const v = A.api.dailyBars([day], bnb)[0].v;
+  check('a WBNB-quoted day lands within 2% of the dollar figure', Math.abs(v / 68636768 - 1) < 0.02, 'got ' + v);
+  check('a dollar-quoted pool is unchanged',
+    Math.abs(A.api.dailyBars([[1, 1, 1, 1, 1500, 5e7]], { quotePriceUsd: 1 })[0].v - 5e7) < 1);
+  const derived = A.api.dailyBars([day], { basePriceUsd: 0.9992, basePriceInQuote: 0.0021523 })[0].v;
+  check('the quote price is derived when it is not given', Math.abs(derived / v - 1) < 0.01);
+  check('prices are left in the quote token', A.api.dailyBars([day], bnb)[0].c === 0.0021561034);
+  const unknown = A.api.dailyBars([day], {});
+  check('with no price at all, volume is unknown rather than zero', unknown[0].v === null);
+  check('no rows is an empty history', A.api.dailyBars(null, bnb).length === 0);
+}
+
 report();
