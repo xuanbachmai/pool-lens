@@ -61,15 +61,6 @@ LP.screener = (function () {
     LP.ask.wire();
   }
 
-  /** Mark the controls that will ask for an account, so the click is not a surprise. */
-  function markGatedControls() {
-    const csv = document.getElementById('scCsv');
-    if (!csv) return;
-    const gated = !LP.auth.allows('csv');
-    csv.classList.toggle('needs-account', gated);
-    csv.title = gated ? 'Needs an account' : 'Download the current screen as CSV';
-  }
-
   /**
    * What the dataset actually covers, stated rather than implied.
    *
@@ -152,10 +143,8 @@ LP.screener = (function () {
       buildChainFilter();
       const fromLink = readHash();
       renderAskSlot();
-      markGatedControls();
       document.addEventListener('lp:auth', () => {
         renderAskSlot();
-        markGatedControls();
       });
       wire();
       markBleedAvailability();
@@ -567,11 +556,7 @@ LP.screener = (function () {
       setTimeout(() => { btn.textContent = 'Copy link to this screen'; }, 2200);
     });
 
-    on('scCsv', 'click', () => {
-      // Advisory, not a lock: the rows are already in the page. See js/auth.js.
-      if (!LP.auth.allows('csv')) { LP.auth.open(); return; }
-      exportCsv();
-    });
+    on('scCsv', 'click', () => exportCsv());
 
     on('scPresetTurnover', 'click', () => applyPreset({
       exposure: 'multi', stablecoin: false, noIlRisk: false, minTvl: 2e6, minApy: 0,

@@ -1,23 +1,14 @@
 /*
- * Accounts, and what they unlock.
+ * Accounts, and the one thing they unlock.
  *
- * Three things need one: natural-language search, CSV export, and the saved book. Only the
- * first is actually enforced, and the distinction is worth being straight about rather than
- * blurring:
+ * Only natural-language search needs one. /api/ask runs on the server and spends the operator's
+ * Anthropic credits per question, so the server refuses it without a session.
  *
- *   /api/ask        ENFORCED. It runs on the server and spends the operator's Anthropic
- *                   credits per question, so the server refuses it without a session. No
- *                   amount of fiddling in the browser gets around that.
+ * The saved book and CSV export used to ask for an account too. Neither touches a server, so
+ * that protected nothing, and with sign-in not set up it locked people out of their own data.
  *
- *   CSV export      ADVISORY. The rows are already in the page; anyone determined can copy
- *                   them out of the DOM. The gate marks the feature, it does not protect data.
- *
- *   The book        ADVISORY, and local. Saved positions live in this browser's localStorage
- *                   and never reach a server, so signing in neither syncs them nor secures
- *                   them. It gates the feature, not the data.
- *
- * Calling the second two "locked" would be a lie the devtools console disproves in ten
- * seconds, so the UI says "needs an account" and the README says which is which.
+ * Where sign-in is not set up, nothing here is drawn: a button that can only fail is worse than
+ * no button.
  */
 window.LP = window.LP || {};
 
@@ -28,7 +19,7 @@ LP.auth = (function () {
     signedIn: false,
     email: null,
     checked: false,          // has /api/auth?action=me answered yet
-    available: true,         // false when the function is not deployed at all
+    available: true,         // false when it is not deployed, or deployed without its settings
     stage: 'email',          // email | code
     pending: null,           // address a code was sent to
     busy: false,
@@ -40,13 +31,7 @@ LP.auth = (function () {
   const GATED = {
     ask: { label: 'Natural-language search',
            why: 'Each question costs the operator money to answer, so it needs an account.',
-           enforced: true },
-    csv: { label: 'CSV export',
-           why: 'Exports are for signed-in users.',
-           enforced: false },
-    book: { label: 'Your book',
-            why: 'Saving positions is for signed-in users.',
-            enforced: false }
+           enforced: true }
   };
 
   const isGated = (feature) => !!GATED[feature];
@@ -75,6 +60,7 @@ LP.auth = (function () {
 
     let json = {};
     try { json = await res.json(); } catch { /* keep the status-based message below */ }
+    if (json.error === 'not_configured') state.available = false;
     if (!res.ok) throw new Error(json.message || ('Sign-in failed with HTTP ' + res.status));
     return json;
   }
@@ -154,22 +140,16 @@ LP.auth = (function () {
   /**
    * The panel shown in place of a gated feature.
    *
-   * It names what is behind the gate and why, rather than only refusing, and says plainly when
-   * a gate is a product boundary rather than a security one.
+   * It names what is behind the gate and why, rather than only refusing. Nothing is shown until
+   * the server has said whether signing in is possible, and nothing at all if it is not.
    */
   function renderGate(feature) {
     const g = GATED[feature];
-    if (!g) return '';
-    if (!state.available) {
-      return `<div class="callout"><strong>${esc(g.label)} is unavailable here.</strong>
-        Sign-in needs <code>/api/auth</code>, which is not deployed on this host. Everything
-        that does not need an account still works.</div>`;
-    }
+    if (!g || !state.checked || !state.available) return '';
     return `<div class="auth-gate">
       <div>
         <strong>${esc(g.label)} needs an account.</strong>
-        <p class="fineprint">${esc(g.why)}${g.enforced ? '' :
-          ' This one is a product boundary rather than a lock — the data is already in the page.'}
+        <p class="fineprint">${esc(g.why)}
           Signing in takes an email address and a six-digit code. No password.</p>
       </div>
       <button class="btn" data-auth-open="1" type="button">Sign in</button>

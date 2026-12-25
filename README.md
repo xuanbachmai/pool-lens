@@ -159,24 +159,25 @@ They can be stale or wrong, a token deployed hours ago may have no record at all
 inspects the team or anything off-chain. A clean result means these particular checks found
 nothing, and no more.
 
-## Free, and what needs an account
+## A personal demo, for now
 
-Almost everything is free and needs no account: the pool analyser, the AMM demo, the explore
-views, and the screener with every filter, column, sort and preset.
+Decided on 2026-12-25: this runs as a personal, non-commercial demo first. Everything is free and
+needs no account. Saved positions stay in this browser's `localStorage` and never reach a server.
 
-Three things ask you to sign in, and they are not equally enforced. That distinction matters
-enough to put in a table rather than blur:
+One feature stays closed: natural-language search. `/api/ask` spends the operator's Anthropic
+credits, so the server refuses it without a session. Until `AUTH_SECRET` is set there are no
+sessions, and the site hides the search box and the sign-in button.
 
-| Feature | Enforced? | What the gate actually does |
-| --- | --- | --- |
-| Natural-language search | **Yes, server-side** | `/api/ask` refuses without a session. Every question spends the operator’s Anthropic credits, so this one is a real lock. |
-| CSV export | No | The rows are already in the page; anyone can copy them out of the DOM. The gate marks the feature. |
-| Your book | No | Saved positions live in this browser’s `localStorage` and never reach a server. Signing in does not sync, back up or protect them. |
+### Before charging anyone
 
-The honest summary: **the whole analysis is client-side JavaScript against public APIs**, so a
-browser-side gate is a product boundary and not access control. One endpoint runs on a server and
-costs money per call, and that one is genuinely closed. Before this it was open to anyone who
-found the URL.
+- **Data rights.** [DefiLlama's terms](https://defillama.com/terms) allow personal, non-commercial
+  use and forbid commercial use or republishing without written consent. The screener, explore,
+  yield history and `data/token-vol.json` all depend on it. DEX Screener allows commercial use but
+  not a competing product. GeckoTerminal's position is unconfirmed. Get permission or replace them.
+- **Sign-in.** Needs the variables below and a domain verified with Resend.
+- **Per-user alerts.** The job watches one file in this repository, a few times a day. Alerts for
+  other people need a database and a more frequent schedule.
+- **Terms and a privacy page.**
 
 ### How sign-in works
 
@@ -210,7 +211,7 @@ payloads that must return null rather than throw.
 | --- | --- |
 | `AUTH_SECRET` | Signing codes and sessions. Any long random string. Without it, sign-in and `/api/ask` both refuse. |
 | `RESEND_API_KEY` | Sending the code. Without it a deployment refuses rather than pretending to have sent mail; locally it returns the code so the flow can be exercised. |
-| `AUTH_FROM_EMAIL` | Optional sender address. |
+| `AUTH_FROM_EMAIL` | Sender on a domain verified with Resend. Without it, codes only reach the Resend account owner. |
 
 Running locally with no mail provider, the code comes back in the response and the UI shows it.
 That branch is guarded on not being a deployment, because returning a sign-in code over HTTP is

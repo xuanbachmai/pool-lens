@@ -1056,12 +1056,6 @@ th.sortable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2
 .auth-gate p { margin: 4px 0 0; max-width: 62ch; }
 .auth-gate .btn { flex: none; }
 
-/* A control that will ask for an account says so before it is clicked. */
-.btn.needs-account::after {
-  content: "\00a0\00b7 account";
-  font-size: var(--t-2xs); letter-spacing: 0.02em;
-}
-
 .auth-overlay {
   position: fixed; inset: 0; z-index: 50;
   background: rgba(0, 0, 0, 0.55);
@@ -1256,3 +1250,7 @@ body.has-result .hero-wallet { display: none; }
   .scan-controls input { min-width: 0; }
   .scan-controls .btn { width: 100%; }
 }
+
+/* Who runs this and where the figures come from, at the foot of every tool page. */
+.site-foot { border-top: 1px solid var(--line); margin-top: 32px; padding-top: 16px; }
+.site-foot p { max-width: 80ch; }
