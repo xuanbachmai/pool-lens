@@ -93,5 +93,23 @@ LP.util = (function () {
     return Math.min(hi, Math.max(lo, v));
   }
 
-  return { num, usd, pct, signedPct, ratio, price, int, age, ageLabel, stdev, escapeHtml, clamp };
+  /*
+   * The comparison tables have too many columns for a phone. Wrapping every table in its own
+   * scroll box keeps the templates clean and guarantees the page body never scrolls sideways.
+   * It lives here because it has to run after EVERY write that can contain a table, not only
+   * the first: the what-if panel replaces its own blocks, and each replacement used to throw
+   * the wrapper away.
+   */
+  function wrapTables(root) {
+    if (!root) return;
+    root.querySelectorAll('table').forEach((t) => {
+      if (t.parentElement && t.parentElement.classList.contains('table-scroll')) return;
+      const box = document.createElement('div');
+      box.className = 'table-scroll';
+      t.parentNode.insertBefore(box, t);
+      box.appendChild(t);
+    });
+  }
+
+  return { wrapTables, num, usd, pct, signedPct, ratio, price, int, age, ageLabel, stdev, escapeHtml, clamp };
 })();

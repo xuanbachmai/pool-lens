@@ -37,6 +37,8 @@
   .ex-name { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
   .ex-name strong { font-weight: var(--w-semi); }
   .ex-row { cursor: pointer; }
+  .ex-name a { color: inherit; text-decoration: none; }
+  .ex-row:hover .ex-name a { text-decoration: underline; }
   .ex-row:hover td { background: var(--card-2); }
   .ex-big { font-size: var(--t-2xs); color: var(--muted); }
 
@@ -81,7 +83,7 @@
     </div>
   </header>
 
-  <div id="exStatus" class="status">Loading the pool universe from DefiLlama…</div>
+  <div id="exStatus" class="status" role="status">Loading the pool universe from DefiLlama…</div>
 
   <main id="exMain" class="hidden">
     <section class="card">

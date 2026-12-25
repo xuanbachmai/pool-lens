@@ -39,7 +39,7 @@ LP.explore = (function () {
     try {
       await LP.llama.load();
     } catch (e) {
-      $('exStatus').className = 'status error';
+      $('exStatus').className = 'status status-error';
       $('exStatus').innerHTML = '<strong>Could not load the pool data.</strong> ' +
         esc(e.message || String(e));
       return;
@@ -51,12 +51,14 @@ LP.explore = (function () {
       const b = ev.target.closest('button[data-dim]');
       if (!b) return;
       state.dim = b.dataset.dim;
-      for (const x of $('exDims').querySelectorAll('button')) x.classList.toggle('on', x === b);
+      markDim();
       draw();
     });
 
-    // A row is a link into the screener, so it behaves like one.
+    // The name in each row is a real link, so the keyboard and "open in new tab" both work.
+    // The rest of the row is a larger target for the same thing.
     $('exBody').addEventListener('click', (ev) => {
+      if (ev.target.closest('a')) return;
       const tr = ev.target.closest('tr[data-key]');
       if (tr) location.href = screenerLink(tr.dataset.key);
     });
@@ -80,9 +82,15 @@ LP.explore = (function () {
     const d = h.get('dim');
     if (d && LABELS[d]) {
       state.dim = d;
-      for (const x of $('exDims').querySelectorAll('button')) {
-        x.classList.toggle('on', x.dataset.dim === d);
-      }
+    }
+    markDim();
+  }
+
+  function markDim() {
+    for (const x of $('exDims').querySelectorAll('button')) {
+      const on = x.dataset.dim === state.dim;
+      x.classList.toggle('on', on);
+      x.setAttribute('aria-pressed', String(on));
     }
   }
 
@@ -113,7 +121,7 @@ LP.explore = (function () {
       <tr class="ex-row" data-key="${esc(r.key)}">
         <td>
           <div class="ex-name">
-            <strong>${esc(r.key)}</strong>
+            <strong><a href="${esc(screenerLink(r.key))}">${esc(r.key)}</a></strong>
             ${r.group && r.group !== 'Other' && state.dim === 'category'
               ? '<span class="tag">' + esc(r.group) + '</span>' : ''}
           </div>

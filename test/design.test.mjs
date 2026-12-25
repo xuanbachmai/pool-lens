@@ -320,4 +320,55 @@ suite('design — both palettes meet WCAG AA');
     dark['accent-fill'] !== dark.accent);
 }
 
+/* ---------------------------------------------------------- focus and state */
+
+suite('design -- focus and severity are always visible');
+{
+  const app = read('css/app.css').replace(/\/\*[\s\S]*?\*\//g, '');
+
+  // Buttons lost their ring twice: once to an invalid shadow, once to a variant's shadow: none.
+  const btnFocus = [...app.matchAll(/([^{}]*\.btn[^{}]*:focus-visible[^{}]*)\{([^}]*)\}/g)].map((m) => m[2]);
+  check('no button focus rule removes the outline',
+    btnFocus.every((b) => !/outline:\s*(none|0)/.test(b)), btnFocus.join(' | '));
+  check('a real outline is declared for focused buttons',
+    /button:focus-visible[^{]*\{[^}]*outline:\s*2px solid var\(--accent\)/.test(app));
+  check('the input ring has a solid layer, not only a faint halo',
+    /--ring:\s*0 0 0 \d+px var\(--accent\)\s*,/.test(app));
+
+  /*
+   * The integrity panel asked for .callout.bad and the replay for .callout.good, and neither
+   * existed, so the worst verdict on the page was painted in the neutral blue. Every tone a
+   * panel can ask for has to be one the stylesheet knows.
+   */
+  const js = readdirSync(new URL('../js/', import.meta.url)).filter((f) => f.endsWith('.js'))
+    .map((f) => read('js/' + f)).join('\n');
+  const tones = new Set([...js.matchAll(/class="callout (\w+)"/g)].map((m) => m[1]));
+  for (const m of read('js/integrity.js').matchAll(/cls: '(\w+)', headline/g)) tones.add(m[1]);
+  check('the panels were actually read', tones.has('warn') && tones.has('bad'), [...tones].join(', '));
+  for (const t of tones) {
+    check('.callout.' + t + ' is defined', app.includes('.callout.' + t + ' {'));
+  }
+}
+
+suite('design -- the result asks its questions in order');
+{
+  const ui = read('js/ui.js');
+  const body = ui.slice(ui.indexOf('function resultSections'), ui.indexOf('function renderJump'));
+  const at = (s) => { const i = body.indexOf(s); return i === -1 ? Infinity : i; };
+  check('the verdict comes first', at('renderVerdict(') < at('renderFlags('));
+  check('risk flags come before any yield panel',
+    at('renderFlags(') < at('renderGoalRange(') && at('renderFlags(') < at('LP.profit.render('));
+  check('the three goals are in numerical order',
+    at('renderGoalRange(') < at('renderGoalVR(') && at('renderGoalVR(') < at('renderGoalFeesVsIl('));
+
+  // Every in-page link the result emits has to land on something it also emits.
+  const ids = new Set([...ui.matchAll(/id="(goal-\w+)"/g)].map((m) => m[1])
+    .concat([...body.matchAll(/id: '(\w+)'/g)].map((m) => 'sec-' + m[1])));
+  const wanted = [...ui.matchAll(/to: '(goal-\w+)'/g)].map((m) => m[1])
+    .concat([...ui.matchAll(/href="#([a-z]+-[a-z]+)"/g)].map((m) => m[1]));
+  check('jump targets were found', ids.size >= 9 && wanted.length >= 4, [...ids].join(', '));
+  check('every jump link has a target', wanted.every((w) => ids.has(w)),
+    wanted.filter((w) => !ids.has(w)).join(', '));
+}
+
 report();

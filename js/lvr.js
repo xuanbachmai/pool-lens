@@ -193,7 +193,7 @@ LP.lvr = (function () {
           'fees minus the bleed', sign)}
       </div>
 
-      <div class="callout ${a.verdict.key === 'good' ? '' : a.verdict.key}">
+      <div class="callout ${a.verdict.key}">
         <strong>${esc(a.verdict.label)}.</strong>
         ${a.breakevenVol !== null ? `At this fee APR the pool covers its arbitrage cost up to
           <strong>${u.pct(a.breakevenVol * 100, 0)}</strong> annualised volatility.

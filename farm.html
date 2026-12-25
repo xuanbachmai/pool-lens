@@ -43,6 +43,26 @@
     font-family: var(--mono); }
   .pill.weak { color: var(--weak); border-color: color-mix(in srgb, var(--weak) 45%, var(--line)); }
   td .pill { margin-right: 4px; }
+
+  /*
+   * On a phone a row becomes a block. Eleven columns in 285px meant reading a pool's TVL with
+   * its name scrolled out of sight. Name first, then the figures in threes, each carrying the
+   * label its column header can no longer give it. Sorting stays in the filter panel's menu.
+   */
+  @media (max-width: 720px) {
+    .table-scroll .sc-table, .sc-table tbody { display: block; min-width: 0; }
+    .sc-table thead { display: none; }
+    .sc-table tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3) var(--s-2);
+      padding: var(--s-4) 0; border-bottom: 1px solid var(--line); }
+    .sc-table td { display: block; padding: 0; border: 0; min-width: 0; text-align: left; }
+    .sc-table td.rank { display: none; }
+    .sc-table .sc-pool, .sc-table .sc-flags, .sc-table .rw-cell,
+    .sc-table .sc-edge { grid-column: 1 / -1; }
+    .sc-table .sc-edge.none { display: none; }
+    .sc-table td[data-l]::before { content: attr(data-l); display: block;
+      font-family: var(--sans); font-size: var(--t-2xs); color: var(--muted); }
+    .sc-table tbody tr:hover td { background: none; }
+  }
 </style>
 </head>
 <body>
@@ -72,7 +92,7 @@
     single-sided (22% versus 11% of pools).</p>
   </header>
 
-  <div id="scStatus" class="status status-info"></div>
+  <div id="scStatus" class="status status-info" role="status"></div>
 
   <main>
     <div id="askSlot"></div>
@@ -175,7 +195,7 @@
       <p class="sc-coverage" id="scCoverage"></p>
       <p class="fineprint" id="scFreshness"></p>
       <div class="table-scroll">
-        <table>
+        <table class="sc-table">
           <thead><tr>
             <th class="rank">#</th>
             <th>Pool</th>

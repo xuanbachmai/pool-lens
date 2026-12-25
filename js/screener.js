@@ -312,22 +312,26 @@ LP.screener = (function () {
           esc(p.confidenceWeakest ? 'weakest signal: ' + p.confidenceWeakest.note : '') +
           '">' + conf + '</span>';
 
+      // An unknown edge is a dash in the table and is left out of the stacked phone layout.
+      const edge = edgeCell(p);
+      const edgeKnown = !edge.startsWith('<span class="muted"');
+
       return `<tr>
         <td class="rank">${i + 1}</td>
-        <td>
+        <td class="sc-pool">
           <strong>${esc(p.symbol || '')}</strong>
           <div class="sc-sub">${esc(p.project)}${p.meta ? ' · ' + esc(p.meta) : ''} · ${esc(p.chain)}</div>
         </td>
-        <td class="num">${u.pct(p.apy, 1)}</td>
-        <td class="num up">${p.apyBase === null ? '—' : u.pct(p.apyBase, 1)}</td>
-        <td class="num ${pctReward !== null && pctReward > 50 ? 'down' : ''}">${p.apyReward === null ? '—' : u.pct(p.apyReward, 1)}</td>
+        <td class="num" data-l="APY">${u.pct(p.apy, 1)}</td>
+        <td class="num up" data-l="Earned">${p.apyBase === null ? '—' : u.pct(p.apyBase, 1)}</td>
+        <td class="num ${pctReward !== null && pctReward > 50 ? 'down' : ''}" data-l="Emissions">${p.apyReward === null ? '—' : u.pct(p.apyReward, 1)}</td>
         <td class="rw-cell">${bar}</td>
-        <td class="num">${confCell}</td>
-        <td class="num ${p.vr !== null && p.vr >= 0.25 && p.vr <= 5 ? 'up' : ''}">${
+        <td class="num" data-l="Confidence">${confCell}</td>
+        <td class="num ${p.vr !== null && p.vr >= 0.25 && p.vr <= 5 ? 'up' : ''}" data-l="V/R">${
           p.vr === null ? '<span class="muted">n/a</span>' : u.ratio(p.vr, 2)}</td>
-        <td class="num">${u.usd(p.tvlUsd)}</td>
-        <td class="num">${edgeCell(p)}</td>
-        <td>
+        <td class="num" data-l="TVL">${u.usd(p.tvlUsd)}</td>
+        <td class="num sc-edge${edgeKnown ? '' : ' none'}" data-l="Net of bleed">${edge}</td>
+        <td class="sc-flags">
           <span class="pill ${p.exposure === 'single' ? 'good' : ''}">${esc(p.exposure || '?')}</span>
           ${p.stablecoin ? '<span class="pill">stable</span>' : ''}
           ${p.ilRisk === 'no' ? '<span class="pill good">no IL</span>' : ''}

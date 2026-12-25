@@ -462,11 +462,11 @@ LP.analyze = (function () {
     }
 
     if (feeInfo.type === 'pendle') {
-      add('info', 'Pendle pool — see the fixed-yield analysis above',
+      add('info', 'Pendle pool — this needs the fixed-yield analysis',
         'This pool trades principal tokens against their yield-bearing asset, so the ' +
         'impermanent-loss model below assumes the wrong thing: it describes a constant-product ' +
         'spot pool whose price can go anywhere, while PT converges to par on a known date. The ' +
-        'Pendle panel above analyses it properly — implied versus floating yield, the LP yield ' +
+        'Pendle analysis handles it properly — implied versus floating yield, the LP yield ' +
         'split, and whether LPing beats simply holding PT or YT.');
     }
 
@@ -488,9 +488,9 @@ LP.analyze = (function () {
         'None of this small, young pool\'s liquidity is locked, so whoever seeded it can withdraw at will.');
     }
 
-    add('info', 'The yield figures above are swap fees only',
-      'Every yield number in the panels above counts swap fees and nothing else. Emissions and ' +
-      'incentives are measured separately, lower down: DefiLlama’s split of earned versus paid ' +
+    add('info', 'The fee yields on this page are swap fees only',
+      'The fee APR counts swap fees and nothing else. Emissions and ' +
+      'incentives are measured separately, at the end of the returns section: DefiLlama’s split of earned versus paid ' +
       'yield, and a direct check of Merkl campaigns including when each one ends. Add those to ' +
       'the fee figures rather than treating either as the total — and remember incentives ' +
       'dilute as more liquidity arrives.');

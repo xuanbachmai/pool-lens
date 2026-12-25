@@ -96,6 +96,7 @@
     --s-6: 24px;
     --s-7: 32px;
     --s-8: 48px;
+    --jump-h: 52px;          /* the sticky section bar on a result, and what must clear it */
 
     /*
      * Elevation. There was exactly one box-shadow in 900 lines, so every surface sat at the same
@@ -124,7 +125,9 @@
     --accent-fill: #3568e0;
     --accent-fill-hover: #2b58c4;
 
-    --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 36%, transparent);
+    /* Solid first, halo second. The halo alone, at 36%, was under 2:1 against the page, where
+       a focus indicator needs 3:1. */
+    --ring: 0 0 0 1px var(--accent), 0 0 0 4px color-mix(in srgb, var(--accent) 36%, transparent);
     --ease: cubic-bezier(0.2, 0, 0, 1);
 
     /*
@@ -286,7 +289,8 @@
   .auth-modal input:focus, .assumptions input:focus, .position input:focus,
   .scan-controls input:focus, input[type=text]:focus, input[type=number]:focus,
   input[type=email]:focus, select:focus {
-    outline: none;
+    /* Transparent, not none: forced-colours mode drops shadows and paints this instead. */
+    outline: 2px solid transparent;
     border-color: var(--accent);
     box-shadow: var(--ring), var(--edge);
   }
@@ -346,14 +350,42 @@
     background: var(--card-2); border: 1px solid var(--line); color: var(--muted);
     white-space: nowrap;
   }
-  .tag em { font-style: normal; opacity: 0.75; }
+  .tag em { font-style: normal; }
   .head-links a { color: var(--accent); text-decoration: none; font-size: var(--t-xs); }
-  .head-links a:hover { text-decoration: underline; }
+  .head-links .linklike { font-size: var(--t-xs); text-decoration: none; }
+  .head-links a:hover, .head-links .linklike:hover { text-decoration: underline; }
   .head-links .sep { color: var(--muted); margin: 0 8px; }
   .head-price { text-align: right; }
   .head-price .kv { display: flex; gap: 10px; justify-content: flex-end; align-items: baseline; }
   .head-price .kv span { color: var(--muted); font-size: var(--t-xs); }
   .head-price .kv strong { font-family: var(--mono); font-size: var(--t-lg); }
+
+  /*
+   * The result's sections, and the bar that moves between them. Sections are separated by space
+   * and a heading rather than another border: every card inside already has one.
+   */
+  .grp { scroll-margin-top: var(--jump-h); }
+  .grp + .grp { padding-top: var(--s-7); }
+  .grp-h { margin: 0; font-size: var(--t-2xl); }
+  .grp .card[id] { scroll-margin-top: calc(var(--jump-h) + var(--s-2)); }
+  .jump {
+    position: sticky; top: 0; z-index: 5;
+    display: flex; gap: var(--s-1); height: var(--jump-h); align-items: center;
+    margin-top: var(--s-4); background: var(--bg); border-bottom: 1px solid var(--line);
+    overflow-x: auto; scrollbar-width: none;
+  }
+  .jump::-webkit-scrollbar { display: none; }
+  .jump a {
+    display: inline-flex; align-items: center; gap: var(--s-2); flex: none;
+    min-height: 44px; padding: 0 var(--s-3); border-radius: var(--r-sm);
+    color: var(--muted); text-decoration: none; font-size: var(--t-xs); font-weight: var(--w-medium);
+  }
+  .jump a:hover { color: var(--text); }
+  .jump a:focus-visible { outline-offset: -2px; }
+  .jump a[aria-current] { color: var(--text); background: var(--card-2); }
+  .jump-n { color: var(--weak); font-family: var(--mono); font-weight: var(--w-semi); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+    white-space: nowrap; }
 
   /* verdict */
   .verdict-head { display: flex; gap: 20px; justify-content: space-between; align-items: flex-start; }
@@ -384,6 +416,12 @@
   }
   .goal-body { flex: 1; min-width: 0; }
   .goal-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .goal-top a { color: inherit; text-decoration: none; }
+  .goal-top a:hover { color: var(--accent); text-decoration: underline; }
+  .verdict-warn { margin: var(--s-5) 0 0; padding-top: var(--s-4); border-top: 1px solid var(--line);
+    font-size: var(--t-xs); color: var(--muted); }
+  .verdict-warn strong { color: var(--weak); font-weight: var(--w-semi); }
+  .verdict-warn a { color: var(--accent); }
   .goal-body p { margin: 3px 0 7px; color: var(--muted); font-size: var(--t-sm); }
   .score { font-family: var(--mono); font-weight: var(--w-bold); font-size: var(--t-md); }
   .score.good { color: var(--good); } .score.ok { color: var(--ok); }
@@ -429,7 +467,7 @@
   .assumptions label { display: block; font-size: var(--t-xs); color: var(--muted); }
   .assumptions input { display: block; width: 100%; margin-top: var(--s-1);
     font-family: var(--mono); }
-  .assumptions em { display: block; font-style: normal; font-size: var(--t-2xs); margin-top: 4px; opacity: 0.8; }
+  .assumptions em { display: block; font-style: normal; font-size: var(--t-2xs); margin-top: 4px; }
 
   /* tables */
   table { width: 100%; border-collapse: collapse; font-size: var(--t-sm); margin-top: var(--s-2); }
@@ -496,9 +534,14 @@
   li.flag.critical { border-left-color: var(--bad); }
   li.flag.warn { border-left-color: var(--weak); }
   li.flag.info { border-left-color: var(--muted); }
+  .flag-level { color: var(--muted); margin-right: var(--s-1); }
+  li.flag.critical .flag-level { color: var(--bad); }
+  li.flag.warn .flag-level { color: var(--weak); }
 
   .provenance ul { margin: 10px 0 0; padding-left: 20px; color: var(--muted); font-size: var(--t-xs); }
   .provenance li { margin-bottom: 6px; }
+  /* A 42-character address has nowhere to break, and pushed the whole page sideways on a phone. */
+  .provenance code { overflow-wrap: anywhere; }
 
   /* ---------------------------------------------------- what-if panel */
   .wi-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 24px; align-items: start; margin-top: 16px; }
@@ -521,7 +564,7 @@
   .wi-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
   .wi-actions .btn { padding: 8px 13px; font-size: var(--t-xs); }
 
-  .wi-out { position: sticky; top: 16px; }
+  .wi-out { position: sticky; top: calc(var(--jump-h) + var(--s-4)); }
   .wi-out-main { padding: var(--s-5); border-radius: var(--r-lg); border: 1px solid var(--line);
                  background: var(--card-2); box-shadow: var(--elev-2), var(--edge); }
   .wi-out-main.good { border-color: color-mix(in srgb, var(--good) 50%, var(--line));
@@ -571,6 +614,8 @@
   .f-val { font-family: var(--mono); font-size: var(--t-md); font-weight: var(--w-bold); margin-top: 8px;
            color: var(--accent); }
   .f-note { margin: 9px 0 0; font-size: var(--t-xs); color: var(--muted); line-height: 1.55; }
+  .formulas-all > summary { cursor: pointer; color: var(--accent); font-size: var(--t-sm);
+    padding: var(--s-3) 0; }
   .f-deriv { margin-top: 8px; font-size: var(--t-xs); color: var(--muted); }
   .f-deriv summary { cursor: pointer; color: var(--accent); }
   .f-deriv p { margin: 7px 0 0; line-height: 1.6; }
@@ -592,6 +637,12 @@
   .exec-ctl select { padding: var(--s-2) var(--s-3); font-size: var(--t-xs); }
   .callout.warn { background: color-mix(in srgb, var(--weak) 12%, var(--card-2));
     border-color: color-mix(in srgb, var(--weak) 45%, var(--line)); }
+  /* These two were emitted by the integrity, bleed and replay panels and never defined, so
+     "Several serious problems" was painted in the same calm blue as a tip. */
+  .callout.bad { background: color-mix(in srgb, var(--bad) 12%, var(--card-2));
+    border-color: color-mix(in srgb, var(--bad) 50%, var(--line)); }
+  .callout.good { background: color-mix(in srgb, var(--good) 10%, var(--card-2));
+    border-color: color-mix(in srgb, var(--good) 45%, var(--line)); }
   svg.impact { width: 100%; height: auto; background: var(--card-2);
     border: 1px solid var(--line); border-radius: var(--r-md); }
   svg.impact text { fill: var(--muted); font-size: var(--t-2xs); font-family: var(--mono); }
@@ -618,7 +669,7 @@
   gap: 14px; margin: 14px 0 4px; }
 .position label { display: block; font-size: var(--t-xs); color: var(--muted); }
 .position input { display: block; width: 100%; margin-top: var(--s-1); font-family: var(--mono); }
-.position em { display: block; font-style: normal; font-size: var(--t-2xs); margin-top: 4px; opacity: .8; }
+.position em { display: block; font-style: normal; font-size: var(--t-2xs); margin-top: 4px; }
 .pos-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .pos-actions .btn { padding: 9px 15px; font-size: var(--t-xs); }
 
@@ -705,7 +756,7 @@ li.alert p { margin: 5px 0 0; font-size: var(--t-xs); color: var(--muted); line-
 .pf-tags { display: flex; flex-wrap: wrap; gap: 5px; }
 .pf-numbers { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 7px; font-size: var(--t-xs);
   color: var(--muted); }
-.pf-numbers em { font-style: normal; opacity: .75; }
+.pf-numbers em { font-style: normal; }
 .pf-numbers b { font-family: var(--mono); font-weight: var(--w-semi); }
 .pf-action { margin-top: 9px; font-size: var(--t-xs); color: var(--muted); display: flex;
   flex-wrap: wrap; gap: 8px; align-items: baseline; }
@@ -726,7 +777,7 @@ li.alert p { margin: 5px 0 0; font-size: var(--t-xs); color: var(--muted); line-
 .exec-ctl-row input[type=number] { display: block; margin-top: var(--s-1);
   font-family: var(--mono); width: 9em; }
 .exec-ctl-row em { display: block; font-style: normal; font-size: var(--t-2xs); margin-top: 4px;
-  opacity: .8; max-width: 24em; }
+  max-width: 24em; }
 
 /* Push the share/export actions away from the presets they sit beside. */
 .sc-spacer { flex: 1 1 24px; min-width: 0; }
@@ -817,15 +868,11 @@ input:focus-visible,
   border-radius: var(--r-sm);
 }
 /*
- * Buttons take the ring instead of the outline. An outline-offset of 2px on a button that sits
- * in a flex row with 8px gaps puts the ring within 6px of its neighbour, and on the pressed
- * state (which shifts 1px down) the offset ring visibly lags the button. The ring is painted
- * with the box, so it moves with it.
+ * Buttons use that outline too, keeping their own radius. They briefly took a box-shadow ring
+ * instead, and a shadow is easy to lose: one invalid layer drops the whole declaration, and any
+ * variant that sets box-shadow: none silently switches off its own focus indicator.
  */
-.btn:focus-visible {
-  outline: none;
-  box-shadow: var(--ring), var(--elev-1), var(--edge);
-}
+.btn:focus-visible { border-radius: var(--r-md); }
 /* Rows that act as links are reachable and show the same ring. */
 tr.ex-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
@@ -1018,7 +1065,7 @@ th.sortable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2
 /* A control that will ask for an account says so before it is clicked. */
 .btn.needs-account::after {
   content: "\00a0\00b7 account";
-  font-size: var(--t-2xs); opacity: 0.7; letter-spacing: 0.02em;
+  font-size: var(--t-2xs); letter-spacing: 0.02em;
 }
 
 .auth-overlay {

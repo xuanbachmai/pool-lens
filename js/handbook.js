@@ -101,10 +101,23 @@ LP.handbook = (function () {
         <p>Three worked examples sit under the box if you would rather just look at one.</p>
 
         <h3>2. Read top to bottom</h3>
-        <p>The panels are ordered deliberately. The verdict is first because it is a summary;
-        the integrity check sits directly beneath it because a good-looking verdict on a fake
-        pool is the worst output this tool could produce. Then the yield panels, then the cost
-        panels, then the risk flags, then where every number came from.</p>
+        <p>The page is in six sections, and the bar at the top jumps between them. They follow
+        the order the questions should be asked in:</p>
+        <ul>
+          <li><strong>Verdict</strong> — the score, and the pool at a glance.</li>
+          <li><strong>Safety</strong> — the risk flags and the integrity check. These come
+            before any yield figure, because a good-looking verdict on a fake pool is the worst
+            output this tool could produce.</li>
+          <li><strong>Returns</strong> — your assumptions, the three goals in order, the
+            arbitrage bleed, the replay, and any incentives.</li>
+          <li><strong>Your move</strong> — your position, what to do about it, and what it
+            costs to get in and out.</li>
+          <li><strong>What if</strong> — the sliders, and every formula.</li>
+          <li><strong>Compare</strong> — other pools for the same pair, and where every number
+            came from.</li>
+        </ul>
+        <p>The address bar updates as you go, so any analysis can be bookmarked or sent to
+        someone as a link.</p>
 
         <h3>3. Correct the assumptions</h3>
         <p>The assumptions panel shows the hold period, the position size, the range width and

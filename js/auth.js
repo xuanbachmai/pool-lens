@@ -248,7 +248,8 @@ LP.auth = (function () {
     });
     document.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape' && state.open) close();
-      if (ev.key === 'Enter' && state.open) {
+      // Enter on a button already means that button. Without this, Cancel sent the code.
+      if (ev.key === 'Enter' && state.open && !ev.target.closest('button')) {
         const send = document.getElementById('authSend');
         const verify = document.getElementById('authVerify');
         if (verify) verify.click(); else if (send) send.click();

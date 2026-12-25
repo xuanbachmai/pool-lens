@@ -19,8 +19,13 @@ LP.ui = (function () {
     assumptions: { positionUsd: 10000, holdDays: 30, rangePct: 20 },
     result: null,
     pendle: null,
-    siblings: null
+    siblings: null,
+    shown: null          // the pool link the page is currently showing, for history and sharing
   };
+
+  /* Bumped by every lookup, so one that has been overtaken can tell and stand down. */
+  let runId = 0;
+  const HOME_TITLE = document.title;
 
   const $ = (sel) => document.querySelector(sel);
 
@@ -35,7 +40,6 @@ LP.ui = (function () {
     el.innerHTML = html;
   }
 
-  /** Forget the current pool so a failed lookup can never leave stale numbers on screen. */
   /*
    * The hero is a pitch, and once there is a result the pitch is in the way. Toggling a class
    * on body lets CSS hide the figure and proof band rather than this file knowing about layout.
@@ -44,6 +48,7 @@ LP.ui = (function () {
     document.body.classList.toggle('has-result', !!on);
   }
 
+  /** Forget the current pool so a failed lookup can never leave stale numbers on screen. */
   function clearResults() {
     $('#results').classList.add('hidden');
     setHasResult(false);
@@ -51,12 +56,40 @@ LP.ui = (function () {
     state.pendle = null;
     state.pool = null; state.result = null; state.cross = null; state.hist = [];
     state.histError = null; state.candidates = []; state.siblings = null; state.baseFeeInfo = null;
+    state.shown = null;
+    document.title = HOME_TITLE;
+  }
+
+  /*
+   * An analysis has an address. The page could always be opened at ?url=, but running one from
+   * the box left the address bar on the home page, so a result could not be shared, bookmarked
+   * or returned to with the back button.
+   */
+  function remember(link, name, network) {
+    state.shown = link;
+    document.title = (name || 'Pool') + (network ? ' on ' + network : '') + ' — Pool Lens';
+    const u = new URL(location.href);
+    const had = u.searchParams.get('url');
+    if (had === link) return;
+    u.search = '?url=' + encodeURIComponent(link);
+    u.hash = '';
+    // Arriving on a link that resolves to this pool is the same visit, not a new step.
+    const sameVisit = had !== null && had === state.input;
+    history[sameVisit ? 'replaceState' : 'pushState'](null, '', u);
+  }
+
+  /** Bring a finished result into view, for a lookup started from far down the last one. */
+  function showResults() {
+    const el = $('#results');
+    el.classList.remove('hidden');
+    setHasResult(true);
+    if (el.getBoundingClientRect().top < 0) el.scrollIntoView();
   }
 
   function setBusy(busy, label) {
     const btn = $('#analyzeBtn');
     btn.disabled = busy;
-    btn.textContent = busy ? (label || 'Analysing…') : 'Analyse pool';
+    btn.textContent = busy ? (label || 'Analysing…') : 'Analyse';
   }
 
   const EXPLORERS = {
@@ -72,6 +105,8 @@ LP.ui = (function () {
   /* --------------------------------------------------------------- main flow */
 
   async function analyze(rawInput) {
+    const run = ++runId;
+    const stale = () => run !== runId;
     const input = (rawInput === undefined ? $('#poolUrl').value : rawInput).trim();
     state.input = input;
     $('#poolUrl').value = input;
@@ -95,12 +130,14 @@ LP.ui = (function () {
        * so going there first would fail with "no pool found" and the Pendle analysis would be
        * unreachable -- which is exactly what happened before this branch existed.
        */
-      if (target.isPendle && await tryPendle(target)) return;
+      if (target.isPendle && await tryPendle(target, stale)) return;
 
       const resolved = await LP.api.resolvePool(target);
+      if (stale()) return;
       if (!resolved.pool) {
         // Not in the DEX indexes: it may still be a Pendle market, so check before giving up.
-        if (await tryPendle(target)) return;
+        if (await tryPendle(target, stale)) return;
+        if (stale()) return;
         clearResults();
         setStatus('error',
           '<strong>No pool found for that address.</strong> The data sources index most DEXes but ' +
@@ -126,6 +163,7 @@ LP.ui = (function () {
           return [];
         })
       ]);
+      if (stale()) return;
       state.cross = cross;
       state.hist = hist || [];
       if (!state.hist.length && !state.histError) {
@@ -152,7 +190,7 @@ LP.ui = (function () {
       const notes = [];
       if (state.matchedBy === 'token') {
         notes.push('<strong>That looked like a token address, not a pool.</strong> Showing the ' +
-          'deepest pool that trades it — use the pool picker below to switch.');
+          'deepest pool that trades it — the others are listed first, so you can switch.');
       }
       if (state.histError) {
         notes.push('<strong>No price history loaded.</strong> ' + esc(state.histError) +
@@ -161,15 +199,16 @@ LP.ui = (function () {
       setStatus(notes.length ? 'warn' : null, notes.join('<br>'));
 
       recompute();
-      $('#results').classList.remove('hidden');
-      setHasResult(true);
+      showResults();
+      remember(gtLink(state.pool), state.pool.poolName || state.pool.name, state.pool.network);
     } catch (err) {
+      if (stale()) return;
       clearResults();
       const isRate = err instanceof LP.api.RateLimitError;
       setStatus(isRate ? 'warn' : 'error',
         '<strong>' + (isRate ? 'Rate limited.' : 'Lookup failed.') + '</strong> ' + esc(err.message || String(err)));
     } finally {
-      setBusy(false);
+      if (!stale()) setBusy(false);
     }
   }
 
@@ -178,9 +217,9 @@ LP.ui = (function () {
    *
    * A Pendle market is not a spot pool and nothing in the spot analysis applies to it, so this
    * renders its own view rather than adding a panel to one that would be wrong throughout.
-   * @returns true if it handled the target
+   * @returns true if it handled the target, or if a newer lookup has replaced this one
    */
-  async function tryPendle(target) {
+  async function tryPendle(target, stale) {
     const chains = [];
     if (target.chain) chains.push(target.chain);
     // No chain in the URL: try the ones Pendle actually deploys on, biggest first.
@@ -194,6 +233,7 @@ LP.ui = (function () {
       try {
         hit = await LP.pendle.find(net, target.address);
       } catch (e) {
+        if (stale()) return true;
         // The proxy is missing or unreachable. Say so only if the URL claimed Pendle.
         if (target.isPendle) {
           clearResults();
@@ -203,15 +243,16 @@ LP.ui = (function () {
         }
         return false;
       }
+      if (stale()) return true;
       if (hit.ok) {
         state.pendle = LP.pendle.analyse(hit.market);
         state.pool = null;
         state.result = null;
         setStatus(null);
         $('#results').innerHTML = LP.pendleUi.renderPage(state.pendle, net);
-        $('#results').classList.remove('hidden');
-      setHasResult(true);
-        wrapWideTables();
+        U.wrapTables($('#results'));
+        showResults();
+        remember(state.input, state.pendle.market && state.pendle.market.name, net);
         return true;
       }
     }
@@ -256,57 +297,126 @@ LP.ui = (function () {
 
   /* ---------------------------------------------------------------- rendering */
 
+  /*
+   * The result, in the order the questions get asked: what is the answer, can I trust the pool,
+   * does it pay, what do I do, what if I am wrong, what else is there.
+   *
+   * This was one flat list of 21 cards on a page 20,000px tall, and the risk flags were the
+   * nineteenth of them, 19,000px down, beneath six thousand pixels of formulas. A warning nobody
+   * scrolls to has not been given.
+   */
+  function resultSections(r) {
+    // A token address matches many pools, so there the picker is the first question, not the last.
+    const guessed = state.matchedBy === 'token';
+    return [
+      {
+        id: 'verdict', nav: 'Verdict',
+        cards: [renderHeader(r), guessed ? renderCandidates() : '', renderVerdict(r), renderMetrics(r)]
+      },
+      {
+        id: 'safety', nav: 'Safety', title: 'Is it safe?', count: seriousFlags().length,
+        cards: [renderFlags(r), LP.integrity.render(r)]
+      },
+      {
+        id: 'returns', nav: 'Returns', title: 'Does it pay?',
+        cards: [
+          renderAssumptions(r),
+          r.isCl ? renderGoalRange(r) : renderNonClNote(r),
+          renderGoalVR(r),
+          renderGoalFeesVsIl(r),
+          LP.lvr.render(r),
+          LP.profit.render(r),
+          LP.emissions.render(r),
+          LP.merkl.render(r)
+        ]
+      },
+      {
+        id: 'position', nav: 'Your move', title: 'What should you do?',
+        cards: [LP.position.render(r), LP.strategy.render(r), LP.execution.render(r)]
+      },
+      {
+        id: 'whatif', nav: 'What if', title: 'Test it yourself',
+        cards: [LP.whatif.render(r), LP.whatif.renderFormulas(r)]
+      },
+      {
+        id: 'compare', nav: 'Compare', title: 'Other pools, and sources',
+        cards: [renderSiblings(), guessed ? '' : renderCandidates(), renderProvenance(r)]
+      }
+    ];
+  }
+
+  function renderJump(sections) {
+    return `<nav class="jump" aria-label="Sections of this analysis">${sections.map((s) =>
+      `<a href="#sec-${s.id}">${esc(s.nav)}${s.count
+        ? ` <span class="jump-n">${s.count}<span class="sr-only"> serious risk flag${
+            s.count === 1 ? '' : 's'}</span></span>` : ''}</a>`).join('')}</nav>`;
+  }
+
+  /*
+   * Redraw once the current event has finished. A field reports its change while Tab is still
+   * moving focus, and replacing the page at that moment removes the field being moved to, so
+   * focus fell back to the top of the document. A tick later the new field has it, and render
+   * can put it back.
+   */
+  function renderSoon() {
+    setTimeout(() => { if (state.result) render(state.result); });
+  }
+
   function render(r) {
-    $('#results').innerHTML = [
-      renderHeader(r),
-      renderVerdict(r),
-      LP.integrity.render(r),
-      renderMetrics(r),
-      renderAssumptions(r),
-      renderGoalVR(r),
-      renderGoalFeesVsIl(r),
-      LP.lvr.render(r),
-      r.isCl ? renderGoalRange(r) : renderNonClNote(r),
-      LP.position.render(r),
-      LP.strategy.render(r),
-      LP.emissions.render(r),
-      LP.merkl.render(r),
-      LP.profit.render(r),
-      LP.execution.render(r),
-      LP.whatif.render(r),
-      LP.whatif.renderFormulas(r),
-      renderFlags(r),
-      renderCandidates(),
-      renderSiblings(),
-      renderProvenance(r)
-    ].join('\n');
-    wrapWideTables();
+    const sections = resultSections(r);
+    const root = $('#results');
+
+    // Every edit replaces the whole result, including whichever control has the keyboard.
+    const focused = root.contains(document.activeElement) ? document.activeElement.id : '';
+
+    root.innerHTML = renderJump(sections) + sections.map((s) => `
+      <section class="grp" id="sec-${s.id}"${s.title ? ` aria-labelledby="sec-${s.id}-h"` : ' aria-label="Verdict"'}>
+        ${s.title ? `<h2 class="grp-h" id="sec-${s.id}-h">${esc(s.title)}</h2>` : ''}
+        ${s.cards.join('\n')}
+      </section>`).join('\n');
+
+    U.wrapTables(root);
     wireResultEvents();
+    markSection();
+    if (focused) {
+      const again = document.getElementById(focused);
+      if (again) again.focus({ preventScroll: true });
+    }
     // The position card re-renders the whole result when it changes, since the strategies and
     // alerts below it are all derived from the position.
     LP.position.wire((warning) => {
       if (warning) setStatus('warn', esc(warning));
-      render(state.result);
+      renderSoon();
     });
     LP.execution.wire();
-    LP.emissions.wire(() => render(state.result));
-    LP.profit.wire(() => render(state.result));
-    LP.integrity.wire(() => render(state.result));
+    LP.emissions.wire(renderSoon);
+    LP.profit.wire(renderSoon);
+    LP.integrity.wire(renderSoon);
     LP.whatif.wire();
   }
 
   /*
-   * The comparison tables have too many columns for a phone. Wrapping every table in its own
-   * scroll box here keeps the templates clean and guarantees the page body never scrolls
-   * sideways, whichever table a future panel adds.
+   * Mark the section being read in the jump bar: the last one whose top has passed under it.
+   * The final section is shorter than a screen, so it can never get there, and the bottom of
+   * the page counts as being in it.
    */
-  function wrapWideTables() {
-    document.querySelectorAll('#results table').forEach((t) => {
-      if (t.parentElement && t.parentElement.classList.contains('table-scroll')) return;
-      const box = document.createElement('div');
-      box.className = 'table-scroll';
-      t.parentNode.insertBefore(box, t);
-      box.appendChild(t);
+  function markSection() {
+    const bar = document.querySelector('.jump');
+    if (!bar) return;
+    const groups = [...document.querySelectorAll('#results .grp')];
+    const line = bar.offsetHeight + 40;
+    const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+    const here = atEnd ? groups[groups.length - 1]
+      : groups.filter((g) => g.getBoundingClientRect().top <= line).pop() || groups[0];
+
+    bar.querySelectorAll('a').forEach((a) => {
+      const on = a.getAttribute('href') === '#' + here.id;
+      if (on === a.hasAttribute('aria-current')) return;
+      if (!on) { a.removeAttribute('aria-current'); return; }
+      a.setAttribute('aria-current', 'true');
+      // On a phone the bar scrolls sideways. Move the bar only; scrollIntoView would also
+      // move the page out from under whoever is scrolling it.
+      bar.scrollLeft = a.offsetLeft - (bar.clientWidth - a.offsetWidth) / 2;
     });
   }
 
@@ -320,7 +430,8 @@ LP.ui = (function () {
 
     const links = [
       '<a href="' + esc(gtLink(p)) + '" target="_blank" rel="noopener">GeckoTerminal</a>',
-      r.cross && r.cross.url ? '<a href="' + esc(r.cross.url) + '" target="_blank" rel="noopener">DexScreener</a>' : ''
+      r.cross && r.cross.url ? '<a href="' + esc(r.cross.url) + '" target="_blank" rel="noopener">DexScreener</a>' : '',
+      '<button class="linklike" id="copyLink" type="button">Copy link to this analysis</button>'
     ].filter(Boolean).join('<span class="sep">·</span>');
 
     return `
@@ -347,7 +458,7 @@ LP.ui = (function () {
     const o = r.overall;
     const goals = [
       {
-        n: 1, title: 'Time in range',
+        n: 1, to: 'goal-range', title: 'Time in range',
         score: r.rangeScore,
         text: r.isCl
           ? (r.range && r.range.backtest
@@ -357,7 +468,7 @@ LP.ui = (function () {
           : 'Not applicable — this is a full-range pool, so there is no range to fall out of.'
       },
       {
-        n: 2, title: 'V/R ratio',
+        n: 2, to: 'goal-vr', title: 'V/R ratio',
         score: r.vr.score,
         text: r.vr.d3 !== null || r.vr.h24 !== null
           ? 'Turning over ' + U.ratio(r.vr.d3 !== null ? r.vr.d3 : r.vr.h24) + 'x its reserves per day ' +
@@ -365,7 +476,7 @@ LP.ui = (function () {
           : 'No volume data.'
       },
       {
-        n: 3, title: 'Fees beat holding',
+        n: 3, to: 'goal-fees', title: 'Fees beat holding',
         score: r.il.score,
         text: r.il.realised && r.il.realised.feePct !== null
           ? 'Over the last ' + r.il.realised.windowDays + ' days: ' + U.pct(r.il.realised.feePct) +
@@ -379,7 +490,7 @@ LP.ui = (function () {
         <div class="goal-n">${g.n}</div>
         <div class="goal-body">
           <div class="goal-top">
-            <strong>${esc(g.title)}</strong>
+            <strong><a href="#${g.to}">${esc(g.title)}</a></strong>
             ${g.score === null ? '<span class="score na">n/a</span>'
               : '<span class="score ' + esc(LP.analyze.grade(g.score).key) + '">' + Math.round(g.score) + '</span>'}
           </div>
@@ -389,6 +500,7 @@ LP.ui = (function () {
       </div>`).join('');
 
     const crit = r.flags.filter((f) => f.level === 'critical');
+    const warned = seriousFlags().filter((f) => f.level !== 'critical');
 
     return `
     <section class="card verdict">
@@ -405,6 +517,9 @@ LP.ui = (function () {
       ${r.incomplete ? '<div class="verdict-cap neutral">' + esc(r.incomplete) + '</div>' : ''}
       ${crit.length ? '<div class="verdict-cap">Capped by a critical risk flag: ' + esc(crit.map((c) => c.title).join('; ')) + '.</div>' : ''}
       <div class="goals">${rows}</div>
+      ${warned.length ? `<p class="verdict-warn"><strong>The score does not price in:</strong>
+        ${warned.map((f) => esc(f.title)).join('; ')}. <a href="#sec-safety">Read the
+        ${warned.length === 1 ? 'warning' : warned.length + ' warnings'}</a></p>` : ''}
     </section>`;
   }
 
@@ -488,7 +603,7 @@ LP.ui = (function () {
       </tr>`).join('');
 
     return `
-    <section class="card">
+    <section class="card" id="goal-vr">
       <h3>Goal 2 — Volume / Reserves</h3>
       <p class="muted">The single most useful screening metric: how much volume the pool does relative
       to its own size. High volume with little price divergence is the whole game. The 0.25-over-1-to-3-days
@@ -512,7 +627,7 @@ LP.ui = (function () {
     const realised = r.il.realised;
 
     return `
-    <section class="card">
+    <section class="card" id="goal-fees">
       <h3>Goal 3 — Do fees beat just holding?</h3>
       <p class="muted">Impermanent loss is measured against holding the two tokens, using the
       constant-product formula 2&radic;r/(1+r)&minus;1. Fees are swap fees only.</p>
@@ -578,7 +693,7 @@ LP.ui = (function () {
       </tr>`).join('');
 
     return `
-    <section class="card">
+    <section class="card" id="goal-range">
       <h3>Goal 1 — Would your range have held?</h3>
       <p class="muted">This is the hard part. A tighter range multiplies your fees while the price
       stays inside it and earns nothing when it doesn't. Below is a replay of the last
@@ -636,7 +751,7 @@ LP.ui = (function () {
 
   function renderNonClNote(r) {
     return `
-    <section class="card">
+    <section class="card" id="goal-range">
       <h3>Goal 1 — Time in range</h3>
       <p class="muted">Not applicable: ${esc(r.feeInfo.profile.label)} is a full-range pool, so your
       liquidity is always active and you never fall out of range. The trade-off is capital efficiency
@@ -670,14 +785,24 @@ LP.ui = (function () {
       <span class="sw line"></span>price (${esc(bt.windowDays)} days, oldest left)</div>`;
   }
 
-  function renderFlags(r) {
+  /** Every flag, worst first. Merkl lands after the analysis, so its flags join here. */
+  function allFlags(r) {
     const order = { critical: 0, warn: 1, info: 2 };
-    // Merkl lands after the analysis, so its flags join here rather than in r.flags.
-    const flags = r.flags.concat(LP.merkl.flags())
-      .slice().sort((a, b) => order[a.level] - order[b.level]);
+    return r.flags.concat(LP.merkl.flags()).sort((a, b) => order[a.level] - order[b.level]);
+  }
+  function seriousFlags() {
+    return allFlags(state.result).filter((f) => f.level !== 'info');
+  }
+
+  /* Said in words as well as colour: a 3px red edge and a 3px amber one are the same edge to
+     a reader who cannot tell them apart, and are not there at all for a screen reader. */
+  const LEVEL_WORD = { critical: 'Critical', warn: 'Warning', info: 'Note' };
+
+  function renderFlags(r) {
+    const flags = allFlags(r);
     const items = flags.map((f) => `
       <li class="flag ${esc(f.level)}">
-        <strong>${esc(f.title)}</strong>
+        <strong><span class="flag-level">${LEVEL_WORD[f.level] || 'Note'}</span> ${esc(f.title)}</strong>
         <p>${esc(f.detail)}</p>
       </li>`).join('');
     return `
@@ -794,7 +919,7 @@ LP.ui = (function () {
         const v = parseFloat(el.value);
         if (!Number.isFinite(v)) return;
         transform(v);
-        recompute();
+        setTimeout(recompute);      // see renderSoon
       });
     };
 
@@ -819,6 +944,18 @@ LP.ui = (function () {
         await analyze('https://www.geckoterminal.com/' + net + '/pools/' + addr);
       });
     });
+
+    const cp = document.getElementById('copyLink');
+    if (cp) {
+      cp.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(location.href.split('#')[0]);
+          cp.textContent = 'Link copied';
+        } catch (e) {
+          cp.textContent = 'Copy it from the address bar';
+        }
+      });
+    }
 
     const sb = document.getElementById('siblingsBtn');
     if (sb) {
@@ -855,9 +992,26 @@ LP.ui = (function () {
       });
     });
 
+    window.addEventListener('scroll', markSection, { passive: true });
+
     // Deep link support: index.html?url=<pool url>
-    const q = new URLSearchParams(location.search).get('url');
-    if (q) analyze(q);
+    const linked = () => new URLSearchParams(location.search).get('url');
+    if (linked()) analyze(linked());
+
+    /*
+     * Back and forward between analyses. Following an in-page jump link fires popstate too, and
+     * there the pool has not changed, so there is nothing to do.
+     */
+    window.addEventListener('popstate', () => {
+      const q = linked();
+      if (q === state.shown) return;
+      if (q) { analyze(q); return; }
+      runId++;                    // abandon anything still loading
+      setBusy(false);
+      clearResults();
+      setStatus(null);
+      $('#poolUrl').value = '';
+    });
   }
 
   return { init, analyze, state };

@@ -212,7 +212,7 @@ LP.strategy = (function () {
       score: 20,
       body: 'The same pair often runs several pools side by side. A smaller pool at a higher fee ' +
         'tier can earn far more per dollar — the V/R ratio is what to compare, since it is the ' +
-        'part that is measured rather than assumed. Use the pool comparison above; switching ' +
+        'part that is measured rather than assumed. Use the pool comparison under Compare; switching ' +
         'costs a full round trip' + (rt ? ' (' + u.pct(rt.pct, 2) + ' here)' : '') + ', so the ' +
         'new pool has to beat the current one by more than that before it is worth moving.',
       numbers: rt ? [['Cost to switch', u.pct(rt.pct, 2) + ' · ' + u.usd(rt.usd)]] : []

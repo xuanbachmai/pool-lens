@@ -314,8 +314,10 @@ LP.whatif = (function () {
 
     const cell = (v) => {
       const t = Math.min(1, Math.abs(v) / maxAbs);
-      const col = v >= 0 ? '53,201,138' : '239,95,107';
-      return '<td class="num heat" style="background:rgba(' + col + ',' + (0.10 + 0.55 * t).toFixed(3) + ')">' +
+      // From the palette, so the grid follows the theme like everything around it.
+      const mix = (10 + 38 * t).toFixed(1);
+      return '<td class="num heat" style="background:color-mix(in srgb, var(' +
+        (v >= 0 ? '--good' : '--bad') + ') ' + mix + '%, transparent)">' +
         u.signedPct(v, 1) + '</td>';
     };
 
@@ -366,12 +368,17 @@ LP.whatif = (function () {
             esc(it.derivation) + '</p></details>' : ''}
         </div>`).join('')}`).join('');
 
+    // Moving a slider re-renders this card, which must not shut it on whoever has it open.
+    const was = typeof document !== 'undefined' && document.querySelector('.formulas-all');
+
     return `
     <section class="card formulas">
       <h3>The formulas</h3>
       <p class="muted">Everything the page computes, shown symbolically and with this pool's numbers
       substituted in, so you can check any figure by hand. The substitution line uses whatever the
       what-if sliders are currently set to.</p>
+      <details class="formulas-all"${was && was.open ? ' open' : ''}>
+      <summary>Show every formula with this pool's numbers in it</summary>
 
       <h4>Symbols</h4>
       <table class="symbols">
@@ -380,6 +387,7 @@ LP.whatif = (function () {
       </table>
 
       ${groups}
+      </details>
     </section>`;
   }
 
@@ -412,6 +420,8 @@ LP.whatif = (function () {
     });
     const fEl = document.querySelector('.card.formulas');
     if (fEl && local.result) fEl.outerHTML = renderFormulas(local.result);
+    // Every block just replaced lost the scroll box around its table.
+    U().wrapTables(document.getElementById('results'));
     wireResetButtons();
   }
 
@@ -453,7 +463,7 @@ LP.whatif = (function () {
     if (dv) dv.addEventListener('change', () => {
       local.driver = dv.value;
       const el = document.getElementById('wiSweep');
-      if (el) el.innerHTML = renderSweep(params());
+      if (el) { el.innerHTML = renderSweep(params()); U().wrapTables(el); }
     });
 
     const ra = document.getElementById('wiResetAll');
