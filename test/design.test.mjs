@@ -383,7 +383,8 @@ suite('design -- one identity on every page');
       new RegExp('href="' + f + '" aria-current="page"').test(navOf(f)) && (navOf(f).match(/aria-current/g) || []).length === 1);
     check(f + ' applies the chosen theme before it paints',
       read(f).indexOf('js/theme.js') > 0 && read(f).indexOf('js/theme.js') < read(f).indexOf('<body'));
-    check(f + ' requests the heading face', /family=Archivo:wdth,wght@/.test(read(f)));
+    check(f + ' is set in Inter and asks for no second heading face',
+      /family=Inter:wght@400\.\.700/.test(read(f)) && !/Archivo/.test(read(f)));
   }
   check('no label is set in capitals', styles.every((s) => !/text-transform:\s*uppercase/.test(s.css)),
     styles.filter((s) => /text-transform:\s*uppercase/.test(s.css)).map((s) => s.name).join(', '));

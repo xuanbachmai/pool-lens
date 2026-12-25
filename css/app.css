@@ -44,8 +44,8 @@
      * not legibility.
      */
     --sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    /* Wide Archivo, for headings only: Inter does the reading, so a heading can have a shape. */
-    --display: Archivo, var(--sans);
+    /* Inter throughout, as in the Pendle app. Headings differ by size and weight, not by face. */
+    --display: var(--sans);
     --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 
     /*
@@ -425,7 +425,7 @@
   .verdict-head { display: flex; gap: 20px; justify-content: space-between; align-items: flex-start; }
   .verdict-head p { max-width: 62ch; margin: 6px 0 0; }
   .overall { flex: 0 0 auto; text-align: right; }
-  .overall span { display: block; font-family: var(--display); font-stretch: 116%; font-size: var(--t-6xl); font-weight: var(--w-semi);
+  .overall span { display: block; font-family: var(--display); font-size: var(--t-6xl); font-weight: var(--w-semi);
     letter-spacing: -0.04em; line-height: 0.95; }
   .overall em { font-style: normal; font-size: var(--t-2xs); color: var(--muted); }
   .overall.good span { color: var(--good); } .overall.ok span { color: var(--ok); }
@@ -825,7 +825,7 @@ li.alert p { margin: 5px 0 0; font-size: var(--t-xs); color: var(--muted); line-
  * positive tracking, which is where they are legible.
  */
 h1, h2, h3, h4 { font-family: var(--sans); text-wrap: balance; }
-h1, h2 { font-family: var(--display); font-stretch: 116%; font-weight: var(--w-semi); letter-spacing: -0.022em; line-height: 1.12; }
+h1, h2 { font-family: var(--display); font-weight: var(--w-semi); letter-spacing: -0.022em; line-height: 1.12; }
 h3 { font-weight: var(--w-semi); letter-spacing: -0.012em; line-height: 1.3; }
 
 /*
@@ -1122,8 +1122,7 @@ th.sortable:focus-visible { outline: 2px solid var(--accent); outline-offset: -2
    grouped by what they are for and sized to stay out of the way. */
 .topbar { display: flex; align-items: center; gap: var(--s-3) var(--s-7); flex-wrap: wrap;
   padding: var(--s-4) 0; margin-bottom: var(--s-7); border-bottom: 1px solid var(--line); }
-.brand { display: inline-flex; align-items: center; gap: var(--s-2); font-family: var(--display);
-  font-stretch: 116%; font-size: var(--t-lg); font-weight: var(--w-bold); letter-spacing: -0.02em;
+.brand { display: inline-flex; align-items: center; gap: var(--s-2); font-family: var(--display); font-size: var(--t-lg); font-weight: var(--w-bold); letter-spacing: -0.02em;
   text-decoration: none; color: var(--text); }
 .brand::before { content: ""; width: 26px; height: 26px; background: url(../icon.svg) center / contain; }
 .topnav { display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
