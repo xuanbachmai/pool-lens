@@ -311,7 +311,8 @@ LP.ui = (function () {
     return [
       {
         id: 'verdict', nav: 'Verdict',
-        cards: [renderHeader(r), guessed ? renderCandidates() : '', renderVerdict(r), renderMetrics(r)]
+        lead: renderHeader(r),
+        cards: [guessed ? renderCandidates() : '', renderVerdict(r), renderMetrics(r)]
       },
       {
         id: 'safety', nav: 'Safety', title: 'Is it safe?', count: seriousFlags().length,
@@ -345,8 +346,11 @@ LP.ui = (function () {
     ];
   }
 
-  function renderJump(sections) {
-    return `<nav class="jump" aria-label="Sections of this analysis">${sections.map((s) =>
+  function renderJump(sections, r) {
+    const o = r.overall;
+    return `<nav class="jump" aria-label="Sections of this analysis"><p class="jump-pool"><strong>${
+      esc(r.pool.poolName || r.pool.name || 'Pool')}</strong>${o
+        ? Math.round(o.score) + ' out of 100, ' + esc(o.grade.label.toLowerCase()) : 'Not enough data to score'}</p>${sections.map((s) =>
       `<a href="#sec-${s.id}">${esc(s.nav)}${s.count
         ? ` <span class="jump-n">${s.count}<span class="sr-only"> serious risk flag${
             s.count === 1 ? '' : 's'}</span></span>` : ''}</a>`).join('')}</nav>`;
@@ -369,14 +373,16 @@ LP.ui = (function () {
     // Every edit replaces the whole result, including whichever control has the keyboard.
     const focused = root.contains(document.activeElement) ? document.activeElement.id : '';
 
-    root.innerHTML = renderJump(sections) + sections.map((s) => `
+    root.innerHTML = renderJump(sections, r) + sections.map((s) => `
       <section class="grp" id="sec-${s.id}"${s.title ? ` aria-labelledby="sec-${s.id}-h"` : ' aria-label="Verdict"'}>
         ${s.title ? `<h2 class="grp-h" id="sec-${s.id}-h">${esc(s.title)}</h2>` : ''}
-        ${s.cards.join('\n')}
+        ${s.lead || ''}
+        <div class="sheet">${s.cards.join('\n')}</div>
       </section>`).join('\n');
 
     U.wrapTables(root);
     wireResultEvents();
+    LP.waterline.wirePool(r);
     markSection();
     if (focused) {
       const again = document.getElementById(focused);
@@ -404,7 +410,9 @@ LP.ui = (function () {
     const bar = document.querySelector('.jump');
     if (!bar) return;
     const groups = [...document.querySelectorAll('#results .grp')];
-    const line = bar.offsetHeight + 40;
+    // As a bar it covers the top of the page; as a rail beside the text it covers nothing.
+    const rail = getComputedStyle(bar).flexDirection === 'column';
+    const line = (rail ? 0 : bar.offsetHeight) + 40;
     const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
     const here = atEnd ? groups[groups.length - 1]
       : groups.filter((g) => g.getBoundingClientRect().top <= line).pop() || groups[0];
@@ -507,8 +515,7 @@ LP.ui = (function () {
       <div class="verdict-head">
         <div>
           <h3>Verdict</h3>
-          <p class="muted">Scored against the three goals of an LP: hold your range, earn a high
-          volume-to-reserves ratio, and out-earn simply holding the two tokens.</p>
+          <p class="muted">Out of 100, scored on the three goals below.</p>
         </div>
         ${o
           ? '<div class="overall ' + esc(o.grade.key) + '"><span>' + Math.round(o.score) + '</span><em>' + esc(o.grade.label) + '</em></div>'
@@ -516,6 +523,7 @@ LP.ui = (function () {
       </div>
       ${r.incomplete ? '<div class="verdict-cap neutral">' + esc(r.incomplete) + '</div>' : ''}
       ${crit.length ? '<div class="verdict-cap">Capped by a critical risk flag: ' + esc(crit.map((c) => c.title).join('; ')) + '.</div>' : ''}
+      ${LP.waterline.renderPool(r)}
       <div class="goals">${rows}</div>
       ${warned.length ? `<p class="verdict-warn"><strong>The score does not price in:</strong>
         ${warned.map((f) => esc(f.title)).join('; ')}. <a href="#sec-safety">Read the
@@ -604,7 +612,7 @@ LP.ui = (function () {
 
     return `
     <section class="card" id="goal-vr">
-      <h3>Goal 2 — Volume / Reserves</h3>
+      <h3>Goal 2: Volume / Reserves</h3>
       <p class="muted">The single most useful screening metric: how much volume the pool does relative
       to its own size. High volume with little price divergence is the whole game. The 0.25-over-1-to-3-days
       benchmark comes straight from the OTS notes.</p>
@@ -628,7 +636,7 @@ LP.ui = (function () {
 
     return `
     <section class="card" id="goal-fees">
-      <h3>Goal 3 — Do fees beat just holding?</h3>
+      <h3>Goal 3: Do fees beat just holding?</h3>
       <p class="muted">Impermanent loss is measured against holding the two tokens, using the
       constant-product formula 2&radic;r/(1+r)&minus;1. Fees are swap fees only.</p>
 
@@ -694,7 +702,7 @@ LP.ui = (function () {
 
     return `
     <section class="card" id="goal-range">
-      <h3>Goal 1 — Would your range have held?</h3>
+      <h3>Goal 1: Would your range have held?</h3>
       <p class="muted">This is the hard part. A tighter range multiplies your fees while the price
       stays inside it and earns nothing when it doesn't. Below is a replay of the last
       ${bt ? bt.windowDays : r.assumptions.holdDays} days of real daily bars — the same window as your
@@ -752,7 +760,7 @@ LP.ui = (function () {
   function renderNonClNote(r) {
     return `
     <section class="card" id="goal-range">
-      <h3>Goal 1 — Time in range</h3>
+      <h3>Goal 1: Time in range</h3>
       <p class="muted">Not applicable: ${esc(r.feeInfo.profile.label)} is a full-range pool, so your
       liquidity is always active and you never fall out of range. The trade-off is capital efficiency
       — a concentrated pool earns the same fees on far less capital, at the cost of having to manage
@@ -794,8 +802,8 @@ LP.ui = (function () {
     return allFlags(state.result).filter((f) => f.level !== 'info');
   }
 
-  /* Said in words as well as colour: a 3px red edge and a 3px amber one are the same edge to
-     a reader who cannot tell them apart, and are not there at all for a screen reader. */
+  /* Said in words as well as colour, for readers who cannot tell the colours apart or cannot
+     see them at all. */
   const LEVEL_WORD = { critical: 'Critical', warn: 'Warning', info: 'Note' };
 
   function renderFlags(r) {
@@ -900,7 +908,8 @@ LP.ui = (function () {
           <code>${esc(r.pool.address)}</code> on <code>${esc(r.pool.network)}</code>.</li>
         <li>Cross-check of liquidity and volume: ${r.cross ? 'DexScreener (TVL ' + U.usd(r.cross.tvlUsd) +
           ', 24h volume ' + U.usd(r.cross.volume24h) + ')' : 'not available for this pool'}.</li>
-        <li>Price history: ${state.hist.length} daily bars, base priced in the quote token.</li>
+        <li>Price history: ${state.hist.length} daily bars, base priced in the quote token.
+          Daily volume is reported in ${esc(r.pool.quoteSymbol || 'the quote token')} and converted to dollars at today's price.</li>
         ${notes}
       </ul>
       <p class="fineprint">This is a screening tool, not advice. Fee APR is an extrapolation of recent

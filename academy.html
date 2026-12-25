@@ -4,24 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pool Lens Academy</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..700&family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/chapters.css">
 </head>
 <body>
 <div class="ac-shell">
 
-  <header class="ac-top">
+  <header>
+    <div class="topbar">
+      <a class="brand" href="index.html">Pool Lens</a>
+      <nav class="topnav" aria-label="Main">
+        <a href="index.html">Analyse</a>
+        <a href="farm.html">Screener</a>
+        <a href="explore.html">Explore</a>
+        <a href="book.html">Book</a>
+        <span class="topnav-sep"></span>
+        <a class="here" href="academy.html" aria-current="page">Academy</a>
+        <a href="docs.html">Docs</a>
+        <a href="amm.html">AMM demo</a>
+      </nav>
+    </div>
     <button class="btn secondary" id="acToggle" type="button" aria-expanded="false"
-      aria-controls="acSidebar">☰ Chapters</button>
-    <div class="ac-brand"><a href="academy.html">Pool Lens <em>Academy</em></a></div>
-    <nav class="ac-links">
-      <a href="index.html">→ analyse a pool</a>
-      <a href="farm.html">→ farm screener</a>
-      <a href="docs.html">→ docs</a>
-    </nav>
+      aria-controls="acSidebar">Chapters</button>
   </header>
 
   <div class="ac-layout">

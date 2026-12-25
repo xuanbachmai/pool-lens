@@ -5,24 +5,32 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pool Lens handbook</title>
 <meta name="description" content="Every feature of Pool Lens: how to read an analysis, how to find pools, the maths behind each number, and what the tool will not tell you.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..700&family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/chapters.css">
 </head>
 <body>
 <div class="ac-shell">
 
-  <header class="ac-top">
+  <header>
+    <div class="topbar">
+      <a class="brand" href="index.html">Pool Lens</a>
+      <nav class="topnav" aria-label="Main">
+        <a href="index.html">Analyse</a>
+        <a href="farm.html">Screener</a>
+        <a href="explore.html">Explore</a>
+        <a href="book.html">Book</a>
+        <span class="topnav-sep"></span>
+        <a href="academy.html">Academy</a>
+        <a class="here" href="docs.html" aria-current="page">Docs</a>
+        <a href="amm.html">AMM demo</a>
+      </nav>
+    </div>
     <button class="btn secondary" id="acToggle" type="button" aria-expanded="false"
-      aria-controls="acSidebar">&#9776; Contents</button>
-    <div class="ac-brand"><a href="docs.html">Pool Lens <em>handbook</em></a></div>
-    <nav class="ac-links">
-      <a href="index.html">&rarr; analyse a pool</a>
-      <a href="farm.html">&rarr; farm screener</a>
-      <a href="academy.html">&rarr; academy</a>
-    </nav>
+      aria-controls="acSidebar">Contents</button>
   </header>
 
   <div class="ac-layout">

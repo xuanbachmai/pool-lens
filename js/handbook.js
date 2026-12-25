@@ -35,7 +35,7 @@ LP.handbook = (function () {
     { title: 'Start here', icon: '1',
       chapters: ['start', 'quickstart', 'thesis'] },
     { title: 'Reading an analysis', icon: '2',
-      chapters: ['verdict', 'integrity', 'vr', 'fees-il', 'lvr', 'range', 'position',
+      chapters: ['verdict', 'waterline', 'integrity', 'vr', 'fees-il', 'lvr', 'range', 'position',
                  'strategy', 'emissions', 'profit', 'execution', 'whatif', 'flags',
                  'provenance'] },
     { title: 'Finding pools', icon: '3',
@@ -218,6 +218,30 @@ LP.handbook = (function () {
         the pool claims to turn over five times a day. That happens, but it is far more often
         wash trading than it is genuine demand, and the tool flags it rather than quietly
         multiplying it into an annual figure.</p></div>`
+    },
+
+    waterline: {
+      nav: 'The waterline chart',
+      title: 'The waterline chart',
+      body: `
+        <p>The picture in every verdict, and on the front page. Price runs along the bottom,
+        with your entry in the middle. The <strong>flat line is holding</strong>: what you would
+        have if you had kept the two tokens and done nothing.</p>
+        <ul>
+          <li><strong>The seabed</strong> is impermanent loss. It touches the surface at your
+            entry price and falls away on both sides, because any move costs you something.</li>
+          <li><strong>Fees lift the whole seabed</strong> by the same amount at every price.</li>
+          <li><strong>Dry land</strong> is whatever rises above the surface: the prices at which
+            you are ahead of holding. Its two edges are the break-even moves.</li>
+          <li><strong>The marker</strong> is where the pool actually ended up. Below the surface
+            it turns magenta and shows how far under you would be.</li>
+        </ul>
+        <h3>What it assumes</h3>
+        <p>In a verdict it uses the fees and the price move of the past window, so it agrees with
+        the third goal, and it shows a <strong>full-range</strong> deposit. A narrower range earns
+        more and loses more, which this picture does not show; the
+        <a href="#range">range chapter</a> covers that. The price axis is drawn so that a halving
+        and a doubling sit the same distance from the middle, because they cost the same.</p>`
     },
 
     'fees-il': {
@@ -959,14 +983,15 @@ LP.handbook = (function () {
       </nav>`;
   }
 
-  function draw() {
+  /** @param moved the hashchange event; absent on load, where the page should open at its top. */
+  function draw(moved) {
     const id = currentId();
     const side = document.getElementById('acSidebar');
     const main = document.getElementById('acMain');
     if (side) side.innerHTML = renderSidebar(id);
     if (main) {
       main.innerHTML = renderChapter(id);
-      main.scrollIntoView({ block: 'start' });
+      if (moved) main.scrollIntoView({ block: 'start' });
     }
     document.title = CHAPTERS[id].title + ' | Pool Lens handbook';
     const open = document.getElementById('acToggle');

@@ -93,6 +93,7 @@ suite('handbook -- every panel the UI renders has a chapter');
    * adding it here fails -- the map cannot be quietly left behind.
    */
   const DOCUMENTED = {
+    waterline: 'waterline',
     integrity: 'integrity',
     lvr: 'lvr',
     position: 'position',

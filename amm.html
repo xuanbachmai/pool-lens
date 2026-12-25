@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>x · y = k — the AMM formula, moving</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..700&family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap">
 <link rel="stylesheet" href="css/app.css">
 <style>
   /* Page-specific: the demo's charts and control grid. */
@@ -31,7 +32,7 @@
   .lab-grid > * { min-width: 0; }
   .lab-ctrl { display: grid; gap: 15px; align-content: start; }
   .lab-ctrl label { display: block; font-size: var(--t-2xs); color: var(--muted); }
-  .lab-ctrl .lab-val { float: right; font-family: var(--mono); font-weight: var(--w-semi); color: var(--text); }
+  .lab-ctrl .lab-val { float: right; font-family: var(--sans); font-weight: var(--w-semi); color: var(--text); }
   .lab-ctrl input[type=range] { width: 100%; margin-top: 7px; accent-color: var(--accent); }
   .lab-ctrl select {
     width: 100%; margin-top: 5px; padding: 8px 10px; border-radius: var(--r-sm);
@@ -40,7 +41,7 @@
 
   svg.lab { width: 100%; height: auto; background: var(--card-2);
             border: 1px solid var(--line); border-radius: var(--r-md); }
-  svg.lab text { fill: var(--muted); font-size: var(--t-2xs); font-family: var(--mono); }
+  svg.lab text { fill: var(--muted); font-size: var(--t-2xs); font-family: var(--sans); }
   svg.lab .lg { stroke: var(--line); stroke-width: 1; }
   svg.lab .lzero { stroke: var(--muted); stroke-width: 1; opacity: .7; }
   svg.lab .lcurve { fill: none; stroke: var(--accent); stroke-width: 2.4; }
@@ -61,10 +62,6 @@
   .eq { font-family: var(--mono); font-size: var(--t-md); background: var(--card-2);
         border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 13px;
         margin: 12px 0 0; overflow-x: auto; }
-  .nav { display: flex; gap: 14px; align-items: baseline; margin-bottom: 8px; font-size: var(--t-xs); }
-  .nav a { color: var(--accent); text-decoration: none; }
-  .nav a:hover { text-decoration: underline; }
-  .nav .here { color: var(--muted); }
   .provenance-list { margin: 10px 0 0; padding-left: 20px; color: var(--muted); font-size: var(--t-xs); }
   .provenance-list li { margin-bottom: 7px; line-height: 1.55; }
   .mono { font-family: var(--mono); }
@@ -75,8 +72,8 @@
 
   <header class="top">
     <div class="topbar">
-      <a class="brand" href="index.html">Pool<span>Lens</span></a>
-      <nav class="topnav">
+      <a class="brand" href="index.html">Pool Lens</a>
+      <nav class="topnav" aria-label="Main">
         <a href="index.html">Analyse</a>
         <a href="farm.html">Screener</a>
         <a href="explore.html">Explore</a>
@@ -84,7 +81,7 @@
         <span class="topnav-sep"></span>
         <a href="academy.html">Academy</a>
         <a href="docs.html">Docs</a>
-        <span class="here">AMM demo</span>
+        <a class="here" href="amm.html" aria-current="page">AMM demo</a>
       </nav>
       <span class="nav-auth" id="authSlot"></span>
     </div>
@@ -101,9 +98,9 @@
 
     <!-- 1 ---------------------------------------------------------------->
     <section class="card">
-      <h3>1 · Every swap slides along the curve</h3>
+      <h3>1. Every swap slides along the curve</h3>
       <p class="muted">The dashed line is the tangent at the starting point — its slope is the
-      spot price. The red chord is what you actually fill at. The gap between them is slippage,
+      spot price. The magenta chord is what you actually fill at. The gap between them is slippage,
       and it grows with your trade relative to the pool.</p>
       <div class="lab-grid">
         <div class="lab-ctrl">
@@ -143,7 +140,7 @@
 
     <!-- 2 ---------------------------------------------------------------->
     <section class="card">
-      <h3>2 · Depth is the whole game</h3>
+      <h3>2. Depth is the whole game</h3>
       <p class="muted">The same order costs wildly different amounts depending on how much
       liquidity it is pushing through. Total cost — fee plus slippage — at a
       <span id="depthFee"></span> fee:</p>
@@ -155,7 +152,7 @@
 
     <!-- 3 ---------------------------------------------------------------->
     <section class="card">
-      <h3>3 · Does splitting a trade help?</h3>
+      <h3>3. Does splitting a trade help?</h3>
       <p class="muted">A 100 / 100 pool, buying token B either in one go or in equal pieces.
       The intuition that smaller trades get better prices is worth testing.</p>
       <div class="lab-grid">
@@ -187,7 +184,7 @@
 
     <!-- 4 ---------------------------------------------------------------->
     <section class="card">
-      <h3>4 · Being the pool: impermanent loss</h3>
+      <h3>4. Being the pool: impermanent loss</h3>
       <p class="muted">As the price moves, arbitrageurs buy the rising token from you and sell you
       the falling one. Against simply holding the two tokens you are always behind, by
       <span class="mono">2√r/(1+r) − 1</span>. Concentrating into a range amplifies it.</p>
@@ -221,7 +218,7 @@
 
     <!-- 5 ---------------------------------------------------------------->
     <section class="card">
-      <h3>5 · Arbitrage, and who pays for it</h3>
+      <h3>5. Arbitrage, and who pays for it</h3>
       <p class="muted">The pool has no idea what anything is worth. It only learns when somebody
       trades it back into line — and that somebody is paid out of the liquidity providers' pockets.
       Inside the fee band no trade is worth making, which is why a higher fee tier bleeds less.</p>

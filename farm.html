@@ -4,19 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Farm screener — real yield vs emissions</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..700&family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap">
 <link rel="stylesheet" href="css/app.css">
 <style>
-  /*
-   * The screener gets a wider shell than the rest of the site. It carries 11 columns, and at
-   * the shared 1080px the table measured 1017px inside a 990px box -- so the product's main
-   * view scrolled sideways by 27px on a full desktop window, losing a column. The prose above
-   * it is still capped at 68ch by header.top p, so only the table takes the extra width.
-   */
-  .wrap { max-width: 1240px; }
-
   .sc-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
     gap: 14px; margin-top: 16px; }
   .sc-filters > * { min-width: 0; }
@@ -24,7 +17,7 @@
   .sc-filters select, .sc-filters input[type=text] {
     width: 100%; margin-top: var(--s-1); }
   .sc-filters input[type=range] { width: 100%; margin-top: 7px; accent-color: var(--accent); }
-  .sc-filters .v { float: right; font-family: var(--mono); font-weight: var(--w-semi); color: var(--text); }
+  .sc-filters .v { float: right; font-family: var(--sans); font-weight: var(--w-semi); color: var(--text); }
   .sc-checks { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 16px; font-size: var(--t-xs);
     color: var(--muted); }
   .sc-checks label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
@@ -40,9 +33,9 @@
   .rw-base { background: var(--good); }
   .rw-rew { background: var(--weak); }
   .rw-label { display: block; font-size: var(--t-2xs); color: var(--muted); margin-top: 4px;
-    font-family: var(--mono); }
+    font-family: var(--sans); }
   .pill.weak { color: var(--weak); border-color: color-mix(in srgb, var(--weak) 45%, var(--line)); }
-  td .pill { margin-right: 4px; }
+  td .pill { margin: 2px 4px 2px 0; }
 
   /*
    * On a phone a row becomes a block. Eleven columns in 285px meant reading a pool's TVL with
@@ -70,10 +63,10 @@
 
   <header class="top">
     <div class="topbar">
-      <a class="brand" href="index.html">Pool<span>Lens</span></a>
-      <nav class="topnav">
+      <a class="brand" href="index.html">Pool Lens</a>
+      <nav class="topnav" aria-label="Main">
         <a href="index.html">Analyse</a>
-        <span class="here">Screener</span>
+        <a class="here" href="farm.html" aria-current="page">Screener</a>
         <a href="explore.html">Explore</a>
         <a href="book.html">Book</a>
         <span class="topnav-sep"></span>
@@ -239,7 +232,7 @@
           pool that is 90% emissions is a bet on the reward token and the campaign lasting.</li>
       </ul>
       <p style="margin-top:14px"><a class="btn" href="index.html"
-        style="display:inline-block;text-decoration:none">Analyse a specific pool →</a></p>
+        style="display:inline-block;text-decoration:none">Analyse a specific pool</a></p>
     </section>
   </main>
 

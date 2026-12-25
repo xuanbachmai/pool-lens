@@ -272,7 +272,7 @@ LP.formulas = (function () {
     /* --- 5. How the scores are built ------------------------------------ */
     const sc = [];
     sc.push({
-      name: 'Goal 2 — V/R score',
+      name: 'Goal 2: V/R score',
       sym: 'score = clamp( ' + frac('V/R', '0.25') + ' · 55,  0,  100 )',
       sub: r.vr.d3 !== null || r.vr.h24 !== null
         ? 'score = clamp( ' + frac(sig(r.vr.d3 !== null ? r.vr.d3 : r.vr.h24, 3), '0.25') + ' · 55 )'
@@ -282,7 +282,7 @@ LP.formulas = (function () {
         'Capped at 70 when V/R exceeds 5, because that is usually wash volume rather than a good pool.'
     });
     sc.push({
-      name: 'Goal 3 — fees vs IL score',
+      name: 'Goal 3: fees vs IL score',
       sym: 'score = clamp( ' + frac('fees', '| IL |') + ' · 50,  0,  100 )',
       sub: r.il.realised && r.il.realised.feePct !== null
         ? 'score = clamp( ' + frac(pct(r.il.realised.feePct, 3), pct(Math.abs(r.il.realised.ilPct), 3)) + ' · 50 )'
@@ -293,7 +293,7 @@ LP.formulas = (function () {
     });
     if (r.isCl) {
       sc.push({
-        name: 'Goal 1 — range score',
+        name: 'Goal 1: range score',
         sym: 'score = τ · 100',
         sub: 'score = ' + sig(r.range && r.range.backtest ? r.range.backtest.pctTimeInRange / 100 : m.tau, 3) + ' · 100',
         val: r.rangeScore === null ? '—' : Math.round(r.rangeScore) + ' / 100',

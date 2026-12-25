@@ -168,7 +168,7 @@ LP.portfolio = (function () {
         <h3>No positions saved yet</h3>
         <p class="muted">Analyse a pool, add your position on that page, and it will appear here.
         Positions live in this browser only — nothing is uploaded.</p>
-        <p><a class="btn" href="index.html" style="display:inline-block;text-decoration:none">Analyse a pool →</a></p>
+        <p><a class="btn" href="index.html" style="display:inline-block;text-decoration:none">Analyse a pool</a></p>
       </section>`;
       return;
     }
@@ -268,7 +268,7 @@ LP.portfolio = (function () {
           <span>${u.signedPct(r.perf.netPct, 1)}</span>
           <em>${u.usd(r.perf.netUsd)}</em>
           <a href="index.html?url=${encodeURIComponent(
-            'https://www.geckoterminal.com/' + r.pool.network + '/pools/' + r.pool.address)}">open →</a>
+            'https://www.geckoterminal.com/' + r.pool.network + '/pools/' + r.pool.address)}">Open</a>
         </div>
       </div>`;
   }

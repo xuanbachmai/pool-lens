@@ -4,9 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Where the yield is — by category and chain</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..700&family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap">
 <link rel="stylesheet" href="css/app.css">
 <style>
   /*
@@ -15,13 +16,12 @@
    */
   .ex-dims { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
   .ex-dims .btn { padding: 8px 14px; font-size: var(--t-xs); }
-  .ex-dims .btn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .ex-dims .btn.on { background: var(--accent-fill); color: #fff; border-color: var(--accent-fill); }
 
   .ex-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 1px; margin-top: 18px; background: var(--line); border: 1px solid var(--line);
-    border-radius: var(--r-md); overflow: hidden; }
-  .ex-summary > div { background: var(--card); padding: 14px 16px; min-width: 0; }
-  .ex-summary .k { font-size: var(--t-2xs); letter-spacing: 0.04em; text-transform: uppercase;
+    gap: var(--s-4) var(--s-6); }
+  .ex-summary > div { min-width: 0; }
+  .ex-summary .k { font-size: var(--t-2xs); 
     color: var(--muted); }
   .ex-summary .v { font-size: var(--t-xl); font-weight: var(--w-semi); margin-top: 4px;
     font-variant-numeric: tabular-nums; }
@@ -57,11 +57,11 @@
 
   <header class="top">
     <div class="topbar">
-      <a class="brand" href="index.html">Pool<span>Lens</span></a>
-      <nav class="topnav">
+      <a class="brand" href="index.html">Pool Lens</a>
+      <nav class="topnav" aria-label="Main">
         <a href="index.html">Analyse</a>
         <a href="farm.html">Screener</a>
-        <span class="here">Explore</span>
+        <a class="here" href="explore.html" aria-current="page">Explore</a>
         <a href="book.html">Book</a>
         <span class="topnav-sep"></span>
         <a href="academy.html">Academy</a>

@@ -124,7 +124,7 @@ LP.scanui = (function () {
           <td class="num">${p.tickLower} … ${p.tickUpper}</td>
           <td class="num">${esc(shortNum(p.liquidity))}</td>
           <td>${p.owedFees ? '<span class="up">uncollected</span>' : '<span class="muted">none</span>'}</td>
-          <td><a href="${tokenLink(p.chain, p.token0)}">find pool →</a></td>
+          <td><a href="${tokenLink(p.chain, p.token0)}">Find pool</a></td>
         </tr>`).join('')}</tbody>
       </table></div>` : ''}
 
@@ -136,7 +136,7 @@ LP.scanui = (function () {
           <td><strong>${esc(p.symbol || p.pool)}</strong></td>
           <td class="num">${esc(shortNum(p.balance))}</td>
           <td class="num">${u.usd(p.tvlUsd)}</td>
-          <td><a href="${poolLink(p.chain, p.pool)}">analyse →</a></td>
+          <td><a href="${poolLink(p.chain, p.pool)}">Analyse</a></td>
         </tr>`).join('')}</tbody>
       </table></div>` : ''}
 

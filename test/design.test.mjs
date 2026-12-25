@@ -52,7 +52,7 @@ suite('design — the scales are defined');
   const declared = (name) => new RegExp(`^\\s*--${name}:`, 'm').test(app);
 
   check('there is a type scale', ['t-2xs', 't-xs', 't-sm', 't-md', 't-lg',
-    't-xl', 't-2xl', 't-3xl', 't-4xl', 't-5xl'].every(declared));
+    't-xl', 't-2xl', 't-3xl', 't-4xl', 't-5xl', 't-6xl'].every(declared));
   check('there is a radius scale',
     ['r-xs', 'r-sm', 'r-md', 'r-lg', 'r-xl', 'r-pill'].every(declared));
   check('there is a weight scale',
@@ -76,7 +76,7 @@ suite('design — the scales are defined');
   // fails here, which is the point.
   const sizes = [...app.matchAll(/^\s*--t-[0-9a-z]+:\s*(\d+)px;/gm)].map((m) => Number(m[1]));
   check('no step on the type scale is below 14px',
-    sizes.length === 10 && Math.min(...sizes) === 14,
+    sizes.length === 11 && Math.min(...sizes) === 14,
     `got ${sizes.join(', ')}`);
 }
 
@@ -369,6 +369,22 @@ suite('design -- the result asks its questions in order');
   check('jump targets were found', ids.size >= 9 && wanted.length >= 4, [...ids].join(', '));
   check('every jump link has a target', wanted.every((w) => ids.has(w)),
     wanted.filter((w) => !ids.has(w)).join(', '));
+}
+
+suite('design -- one identity on every page');
+{
+  const navOf = (f) => (read(f).match(/<nav class="topnav"[\s\S]*?<\/nav>/) || [''])[0];
+  // Academy and docs had their own header, so moving to them lost the rest of the site.
+  const links = (f) => [...navOf(f).matchAll(/href="([^"]+)"/g)].map((m) => m[1]).join(' ');
+  const first = links(htmlFiles[0]);
+  for (const f of htmlFiles) {
+    check(f + ' carries the shared navigation', links(f) === first && first.split(' ').length === htmlFiles.length, links(f));
+    check(f + ' marks itself as the current page',
+      new RegExp('href="' + f + '" aria-current="page"').test(navOf(f)) && (navOf(f).match(/aria-current/g) || []).length === 1);
+    check(f + ' requests the heading face', /family=Archivo:wdth,wght@/.test(read(f)));
+  }
+  check('no label is set in capitals', styles.every((s) => !/text-transform:\s*uppercase/.test(s.css)),
+    styles.filter((s) => /text-transform:\s*uppercase/.test(s.css)).map((s) => s.name).join(', '));
 }
 
 report();

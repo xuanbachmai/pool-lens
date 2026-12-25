@@ -679,14 +679,15 @@ LP.academy = (function () {
       </nav>`;
   }
 
-  function draw() {
+  /** @param moved the hashchange event; absent on load, where the page should open at its top. */
+  function draw(moved) {
     const id = currentId();
     const side = document.getElementById('acSidebar');
     const main = document.getElementById('acMain');
     if (side) side.innerHTML = renderSidebar(id);
     if (main) {
       main.innerHTML = renderChapter(id);
-      main.scrollIntoView({ block: 'start' });
+      if (moved) main.scrollIntoView({ block: 'start' });
     }
     document.title = CHAPTERS[id].title + ' | Pool Lens Academy';
     const open = document.getElementById('acToggle');

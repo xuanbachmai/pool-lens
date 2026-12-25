@@ -4,18 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pool Lens — paste a DEX pool link, get an LP analysis</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..700&family=Inter:wght@400..700&family=JetBrains+Mono:wght@400..600&display=swap">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<div class="wrap">
 
-  <header class="hero">
+<header class="hero">
+  <div class="wrap">
     <div class="topbar">
-      <a class="brand" href="index.html">Pool<span>Lens</span></a>
-      <nav class="topnav">
+      <a class="brand" href="index.html">Pool Lens</a>
+      <nav class="topnav" aria-label="Main">
+        <a class="here" href="index.html" aria-current="page">Analyse</a>
         <a href="farm.html">Screener</a>
         <a href="explore.html">Explore</a>
         <a href="book.html">Book</a>
@@ -28,17 +30,15 @@
     </div>
 
     <div class="hero-grid">
-      <div class="hero-copy">
-        <p class="eyebrow">Liquidity pool analysis</p>
-        <h1>Most pools tell you the yield.<br>Almost none tell you if you won.</h1>
-        <p class="hero-lead">Paste any DEX pool. Find out what it would actually have paid
-        you &mdash; after impermanent loss, after gas, measured against simply holding the two
-        tokens. And whether the pool is real before any of that matters.</p>
+      <h1>Find out if a pool leaves you underwater.</h1>
+      <div>
+        <p class="hero-lead">Paste any DEX pool. See what it paid after impermanent loss and gas,
+        next to simply holding the two tokens, and whether the pool can be trusted at all.</p>
 
         <form class="hero-search" id="heroSearch">
           <input id="poolUrl" type="text" spellcheck="false" autocomplete="off"
             aria-label="Pool link or address"
-            placeholder="Paste a pool link, or an address">
+            placeholder="Pool link or address">
           <button class="btn" id="analyzeBtn" type="submit">Analyse</button>
         </form>
 
@@ -48,35 +48,37 @@
           <a href="#" data-example="https://www.geckoterminal.com/bsc/pools/0x172fcd41e0913e95784454622d1c3724f546f849">USDT/WBNB on BSC</a>
           <a href="#" data-example="https://www.geckoterminal.com/base/pools/0xa43fe16908251ee70ef74718545e4fe6c5ccec9f">a memecoin</a>
         </div>
-        <p class="hero-trust">No account, nothing to install, and no wallet required — connecting one is optional, reads your address only, and never asks you to sign.</p>
-      </div>
-
-      <div class="hero-figure" id="heroFigure" aria-hidden="false"></div>
-    </div>
-
-    <!--
-      Three measured facts rather than three claims. Each is a number this project computed and
-      can show its working for, which is the differentiator stated as evidence.
-    -->
-    <div class="hero-proof">
-      <div>
-        <strong class="down">&minus;5.72%</strong>
-        <span>what a 2&times; price move costs you against holding, before a penny of fees.
-        Most dashboards never mention it.</span>
-      </div>
-      <div>
-        <strong>21 days</strong>
-        <span>median life left on an incentive campaign, across 366 we sampled. That APY is
-        not an annual rate.</span>
-      </div>
-      <div>
-        <strong>$0.007</strong>
-        <span>what a round trip really costs on Base, measured from the chain. Gas tables
-        everywhere else are years stale.</span>
       </div>
     </div>
-  </header>
+  </div>
 
+  <!-- Drawn by js/waterline.js from the analyser's own formulas. The sliders below do everything
+       dragging the chart does, so the chart itself takes no keyboard focus. -->
+  <div class="sea" id="heroSea"></div>
+
+  <div class="wrap">
+    <div class="sea-panel">
+      <div><label for="seaPrice">Price moves <b id="seaPriceV"></b></label>
+        <input id="seaPrice" type="range" min="-100" max="100" step="0.1" value="63.1"></div>
+      <div><label for="seaApr">Pool pays in fees <b id="seaAprV"></b></label>
+        <input id="seaApr" type="range" min="0" max="100" step="1" value="20"></div>
+      <div><label for="seaDays">You stay in for <b id="seaDaysV"></b></label>
+        <input id="seaDays" type="range" min="1" max="365" step="1" value="60"></div>
+      <p id="seaReadout"></p>
+    </div>
+
+    <div class="hero-facts">
+      <p><strong>Rewards run out.</strong> Across 366 incentive campaigns we sampled, the median had
+      21 days left. The analyser shows the end date beside the APY.</p>
+      <p><strong>Gas is measured, not assumed.</strong> A round trip on Base cost about $0.007 when we
+      read it from the chain. Your position size decides whether that matters.</p>
+      <p><strong>No account or wallet needed.</strong> Connecting a wallet is optional. It reads your
+      address and never asks you to sign anything.</p>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
   <div id="status" class="status hidden" role="status"></div>
   <main id="results" class="hidden"></main>
 
@@ -101,7 +103,7 @@
 <script src="js/merkl.js"></script>
 <script src="js/profit.js"></script>
 <script src="js/integrity.js"></script>
-<script src="js/hero.js"></script>
+<script src="js/waterline.js"></script>
 <script src="js/position.js"></script>
 <script src="js/strategy.js"></script>
 <script src="js/whatif.js"></script>
