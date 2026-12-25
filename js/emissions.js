@@ -71,7 +71,7 @@ LP.emissions = (function () {
     const u = U();
     const row = m.row;
     const share = LP.llama.rewardShare(row);
-    const ourApr = r.fees.aprFullRange;
+    const ourApr = r.fees.aprAverage;      // theirs is an average over the pool too
 
     // Two independent estimates of the same thing. Worth comparing openly.
     const theirBase = row.apyBase;

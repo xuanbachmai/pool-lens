@@ -478,6 +478,21 @@ Filters live in the URL hash, short keys, defaults omitted:
 and reproduces the same result count. There's a CSV export of exactly the rows on screen, derived
 columns included.
 
+## The pools in your wallet
+
+`book.html` finds the liquidity positions a wallet holds. Connect one, or paste any address: the
+only wallet request ever made is `eth_requestAccounts`, so there is nothing to sign.
+
+It reads Ethereum, Base, BSC, Arbitrum, OP Mainnet and Polygon in parallel from public nodes, and
+covers Uniswap v3, PancakeSwap v3 including positions staked in its farms, and Aerodrome Slipstream.
+For each one: what it is worth, whether it is in range, and the exact fees waiting, which come from
+simulating the contract's own `collect` call rather than from an estimate. **Analyse with my
+numbers** opens the pool with that position's real size and range already filled in.
+
+The address and positions stay in this browser until **Forget it** is pressed. The nodes it asks do
+see the address. Not covered: Uniswap v4 positions, positions staked in Aerodrome gauges or other
+vaults, and unclaimed farm rewards.
+
 ## Your book
 
 Every page before this reasoned about one pool. A book asks different questions, and `book.html`
@@ -670,7 +685,8 @@ These are stated in the UI too, but collected here:
 | Approximation | Why | Effect |
 | --- | --- | --- |
 | Historical fees use today's TVL against each day's real volume | Free endpoints don't expose historical reserves | Overstates past fees if the pool has grown since, understates them if it shrank |
-| Concentration multiplier assumes the rest of the pool's liquidity distribution is static | We can't see the live tick distribution | Overstates fees for a tight range if others crowd in at the same prices |
+| Fees in a concentrated pool are shared with the liquidity at today's price, for every past day | Active liquidity is read from the pool contract; its history is not available from public nodes | Off in either direction if others have since moved in or out. Where it cannot be read, fees are marked as an upper limit and no grade is given |
+| The screener's "net of bleed" for concentrated pools is an upper limit | Active liquidity has to be read one pool at a time | Labelled "at most"; the analyser has the measured figure |
 | Backtest never rebalances | Keeps the comparison against holding clean | Real managed positions rebalance, which realises some IL but keeps fees flowing |
 | LP fee share is a table of per-DEX defaults | These splits change by governance vote | Editable in the assumptions panel; the header says where each fee number came from |
 | Fees accrue on the share of *volume* that traded in range (τ_v), not the share of days (τ) | The busy days and the in-range days are often not the same days | Using the day count overstated fees by ~45% on a tight WETH/USDC range in testing, so the model uses τ_v and the UI shows both |
@@ -690,9 +706,9 @@ npm test
 ```
 
 No dependencies — a small harness loads the browser modules into a fake `window` and runs
-assertions against them. 207 checks across three files: the maths (`math.test.mjs`), the
-app layer (`app.test.mjs`), and the DefiLlama client against a captured snapshot
-(`llama.test.mjs`).
+assertions against them. Over 1,000 checks across 16 files in `test/`, from the maths
+(`math.test.mjs`) to wallet positions (`positions.test.mjs`) and the alert job
+(`alerts.test.mjs`).
 
 The suite earns its keep. Writing it found five real bugs, one of them in a fix made minutes
 earlier, and disproved a claim this README had been making — details in the commit history.
@@ -784,6 +800,4 @@ proxy.
 
 ## Possible next steps
 
-- Read the live v3 tick distribution on-chain so the concentration multiplier reflects real
-  competing liquidity rather than assuming it's static.
 - Multi-pool watchlist and a saveable comparison table.

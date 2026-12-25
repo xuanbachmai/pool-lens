@@ -58,6 +58,7 @@ LP.portfolio = (function () {
         // Reuse the real analysis so a position is judged exactly as it is on its own page.
         const result = LP.analyze.run({
           pool, cross, hist, feeInfo,
+          depth: feeInfo.type === 'cl' ? await LP.positions.tryDepth(pool) : null,
           assumptions: {
             positionUsd: entry.sizeUsd,
             holdDays: 30,

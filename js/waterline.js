@@ -167,6 +167,7 @@ LP.waterline = (function () {
    * so the marker lands on exactly the net result Goal 3 reports for that window.
    */
   function forPool(r) {
+    if (r.fees && r.fees.upperLimit) return null;     // a chart of a figure we know is too high
     const past = r.il && r.il.realised;
     if (past && past.feePct !== null) {
       return { m: model({ fee: past.feePct / 100, ratio: past.priceRatio }), days: past.windowDays, past: true };

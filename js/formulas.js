@@ -46,7 +46,9 @@ LP.formulas = (function () {
     /* --- symbols legend ------------------------------------------------ */
     const symbols = [
       ['V', 'Daily volume traded through the pool', money(p.V) + ' / day', p.vSource],
-      ['R', 'Pool reserves (TVL) — everyone else’s liquidity', money(p.R), 'from the pool'],
+      r.fees.measured
+        ? ['R', 'Liquidity at the current price, as if spread over every price', money(p.R), 'read from the pool contract']
+        : ['R', 'Pool reserves (TVL) — everyone else’s liquidity', money(p.R), 'from the pool'],
       ['f', 'Swap fee, as a fraction', sig(p.f, 4) + '  (' + pct(p.f * 100, 3) + ')', r.fees.confidence],
       ['s', 'Share of the swap fee that reaches LPs', sig(p.s, 3) + '  (' + pct(p.s * 100, 0) + ')', 'per-DEX assumption'],
       ['T', 'Hold period, in days', sig(p.T, 0), 'your assumption'],
@@ -119,9 +121,9 @@ LP.formulas = (function () {
 
     fees.push({
       name: 'Volume / reserves ratio',
-      sym: 'V/R = ' + frac('V', 'R'),
-      sub: 'V/R = ' + frac(money(p.V), money(p.R)),
-      val: sig(p.R > 0 ? p.V / p.R : 0, 3) + '   (benchmark 0.25)',
+      sym: 'V/R = ' + frac('V', 'TVL'),
+      sub: 'V/R = ' + frac(money(p.V), money(r.pool.tvlUsd)),
+      val: sig(r.pool.tvlUsd > 0 ? p.V / r.pool.tvlUsd : 0, 3) + '   (benchmark 0.25)',
       note: 'The screening metric from the OTS notes. It is fee APR with the fee tier divided ' +
         'out, which is why it compares pools across different fee tiers fairly.'
     });

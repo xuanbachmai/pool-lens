@@ -77,6 +77,10 @@ check('a standard string decodes',
   P.decodeSymbol('0x' + num(32) + num(4) + Buffer.from('WETH').toString('hex').padEnd(64, '0')) === 'WETH');
 check('a bytes32 symbol decodes',
   P.decodeSymbol('0x' + Buffer.from('MKR').toString('hex').padEnd(64, '0')) === 'MKR');
+check('a Chinese symbol decodes',
+  P.decodeSymbol('0x' + num(32) + num(6) + Buffer.from('人生').toString('hex').padEnd(64, '0')) === '人生');
+check('a symbol hiding a direction override is refused',
+  P.decodeSymbol('0x' + num(32) + num(7) + Buffer.from('USD\u202e' + 'C').toString('hex').padEnd(64, '0')) === null);
 check('null is refused', P.decodeSymbol(null) === null);
 check('an empty result is refused', P.decodeSymbol('0x') === null);
 check('non-printable bytes are refused rather than rendered as mojibake',
@@ -133,10 +137,12 @@ suite('positions — concentrated');
   const found = await LP.positions.scanConcentrated('base', OWNER);
   const open = found.filter((p) => p.kind === 'concentrated');
 
-  check('a closed position is not reported as open', open.length === 2 * (LP.positions.MANAGERS.base.length),
-    'got ' + open.length + ' across ' + LP.positions.MANAGERS.base.length + ' managers');
+  check('a closed position is not reported as open', open.length === 2 * LP.positions.holders('base').length,
+    'got ' + open.length + ' across ' + LP.positions.holders('base').length + ' holders');
   check('the fee tier is converted from hundredths of a bip to a percentage',
-    open.every((p) => p.feeTier === 0.3), JSON.stringify(open.map((p) => p.feeTier)));
+    open.filter((p) => !p.slipstream).every((p) => p.feeTier === 0.3), JSON.stringify(open.map((p) => p.feeTier)));
+  check('Slipstream returns a tick spacing there, which is not shown as a fee',
+    open.filter((p) => p.slipstream).every((p) => p.feeTier === null && p.poolKey === 3000));
   check('ticks are decoded', open.every((p) => p.tickLower === 100 && p.tickUpper === 200));
   check('uncollected fees are flagged only where they exist',
     open.some((p) => p.owedFees === true) && open.some((p) => p.owedFees === false));
@@ -157,7 +163,7 @@ suite('positions — concentrated');
   const truncated = found.filter((p) => p.kind === 'truncated');
   const open = found.filter((p) => p.kind === 'concentrated');
 
-  check('the cap is applied', open.length <= LP.positions.MAX_NFTS * LP.positions.MANAGERS.base.length);
+  check('the cap is applied', open.length <= LP.positions.MAX_NFTS * LP.positions.holders('base').length);
   check('and the truncation is reported rather than hidden', truncated.length > 0);
   check('with the real total, so the reader knows what was left out',
     truncated.every((t) => t.total === huge && t.shown === LP.positions.MAX_NFTS));
@@ -172,8 +178,8 @@ suite('positions — a failed symbol lookup is not cached');
   const LP = loadLP(['util', 'fees', 'positions'], {
     fetch: async (url, opts) => {
       attempt++;
-      // First call fails the way a rate limit does; the second succeeds.
-      if (attempt === 1) {
+      // Outlasts the retries, the way a busy minute does; the next lookup succeeds.
+      if (attempt <= 3) {
         return { ok: true, status: 200,
           json: async () => ({ code: -32007, message: '25/second request limit reached' }) };
       }
@@ -279,5 +285,146 @@ check('no manager address is repeated within a chain',
     return new Set(a).size === a.length;
   }));
 check('the caps are sane', P.MAX_NFTS > 0 && P.MAX_NFTS <= 200 && P.MAX_POOLS > 0);
+
+/* ------------------------------------------------- what a position is worth */
+
+suite('positions — what a position holds');
+{
+  const Q96 = 2 ** 96;
+  const at = (tick) => BigInt(Math.round(Math.pow(1.0001, tick / 2) * Q96));
+  const p = { liquidity: '1000000000000', tickLower: -1000, tickUpper: 1000 };
+  const mid = P.holdings(p, at(0), 0, 6, 6);
+  near('at the middle of a symmetric range both sides are worth the same', mid.amount0 * mid.price / mid.amount1, 1, 1e-6);
+  near('and the amount is L(1 - 1/sqrt(1.0001^1000))', mid.amount0, 1e6 * (1 - Math.pow(1.0001, -500)), 1e-3);
+  check('it is in range', mid.inRange);
+  const above = P.holdings(p, at(2000), 2000, 6, 6), below = P.holdings(p, at(-2000), -2000, 6, 6);
+  check('above the range it is all token1', above.amount0 === 0 && above.amount1 > 0 && !above.inRange);
+  check('below the range it is all token0', below.amount1 === 0 && below.amount0 > 0 && !below.inRange);
+  near('decimals move the price, not the range test', P.holdings(p, at(0), 0, 18, 6).price, 1e12, 1);
+  check('the upper tick is already outside', P.holdings(p, at(1000), 1000, 6, 6).inRange === false);
+}
+
+suite('positions — dollar prices');
+{
+  const both = P.dollarPrices(2000, 1, 2000);
+  check('two prices that agree with the pool are used', both.usd0 === 2000 && both.usd1 === 1);
+  check('one price gives the other through the pool', P.dollarPrices(null, 1, 2000).usd0 === 2000 &&
+    P.dollarPrices(2000, null, 2000).usd1 === 1);
+  check('a price that contradicts the pool leaves it unpriced', P.dollarPrices(2000, 5000, 2000) === null);
+  check('no price at all is null, not zero', P.dollarPrices(null, undefined, 2000) === null);
+}
+
+suite('positions — a call that hit the limit inside a batch is not a revert');
+{
+  const LP = loadLP(['util', 'fees', 'positions'], { fetch: async (url, o) => ({ ok: true, status: 200,
+    json: async () => JSON.parse(o.body).map((c) => ({ id: c.id, error: { code: -32016, message: 'over rate limit' } })) }) });
+  const r = await LP.positions.readChain('polygon_pos', OWNER);
+  check('the chain reports the problem', r.errors.length > 0 && /rate limit/.test(r.errors[0]), JSON.stringify(r.errors));
+}
+
+suite('positions — farms');
+check('every farm sits over a manager on its own chain, with a factory',
+  Object.keys(P.FARMS).every((c) => P.holders(c).filter((h) => h.staked).length === P.FARMS[c].length &&
+    P.holders(c).every((h) => /^0x[0-9a-fA-F]{40}$/.test(h.factory))));
+
+/* -------------------------------------------- what the analyser is handed */
+
+suite('wallet — a position turned to face the pool');
+{
+  const L = loadLP(['util', 'fees', 'backtest', 'swap', 'analyze', 'model', 'wallet', 'position']);
+  check('with storage blocked nothing is remembered and nothing throws',
+    L.wallet.heldIn({ network: 'base', address: '0x1', baseTokenId: 'base_0x2' }).length === 0 && L.wallet.restore() === null);
+
+  const A = L.analyze;
+  near('the general range formula matches the symmetric one', A.ilRange(1.1, 1, 0.8, 1.2), A.ilCl(1.1, 1, 0.8, 1.2), 1e-12);
+  near('no move is no loss', A.ilRange(1, 1, 0.7, 1.9), 0, 1e-12);
+  check('a range opened above the price loses nothing while the price stays below it', Math.abs(A.ilRange(0.9, 1, 1.2, 1.5)) < 1e-12);
+  check('and falls behind once the price has crossed it', A.ilRange(2, 1, 1.2, 1.5) < 0);
+  // Token0 sold evenly in price-geometric terms across the range averages sqrt(lo*hi).
+  near('crossing it sells at the geometric middle', A.ilRange(2, 1, 1.2, 1.5), Math.sqrt(1.2 * 1.5) / 2 - 1, 1e-12);
+
+  const bars = Array.from({ length: 10 }, (_, i) => ({ t: Date.UTC(2026, 0, 1 + i), c: 100 + i, h: 100 + i, l: 100 + i, v: 1000 }));
+  check('a day gives its close', L.position.closeOn(bars, '2026-01-03') === 102);
+  check('a day before the history gives nothing', L.position.closeOn(bars, '2025-06-01') === null);
+  const r = { stats: { bars }, fees: { feePct: 0.3, lpShare: 1 }, isCl: true, pool: { tvlUsd: 1e5, basePriceInQuote: 109 } };
+  const perf = L.position.performance(r, { sizeUsd: 1000, entryPrice: 100, entryDate: '2026-01-01', rangePct: 20, lo: 90, hi: 106 });
+  check('a range from the chain is used as it is', perf.bounds.lo === 90 && perf.bounds.hi === 106 && perf.inRangeNow === false);
+  near('days in range are counted against it', perf.inRangePct, 70, 1e-9);
+}
+{
+  // The same reading, seen by a pool that quotes the pair each way round.
+  const { readFileSync } = await import('node:fs');
+  const vm = await import('node:vm');
+  const mem = {};
+  const box = { localStorage: { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; }, removeItem: (k) => { delete mem[k]; } }, Date, JSON, Math, Object, String };
+  box.window = box;
+  vm.runInContext(readFileSync(new URL('../js/wallet.js', import.meta.url), 'utf8'), vm.createContext(box));
+  const W = box.LP.wallet;
+  W.setAddress(OWNER);
+  const pos = (o) => Object.assign({ chain: 'base', pool: '0xAA', token0: T0, token1: T1, lo: 0.0004, hi: 0.0005, inRange: true, valueUsd: 10, feesUsd: 1 }, o);
+  W.rememberPositions({ at: Date.now(), positions: [pos({}), pos({ valueUsd: 50 }), pos({ pool: null })] });
+  const pool = (base) => ({ network: 'base', address: '0xaa', baseTokenId: 'base_' + base });
+  const same = W.heldIn(pool(T0)), flip = W.heldIn(pool(T1));
+  check('the pool match ignores case, and the largest comes first', same.length === 2 && same[0].valueUsd === 50);
+  near('quoted the other way, the floor is one over the ceiling', flip[0].lo, 2000, 1e-9);
+  near('and the ceiling one over the floor', flip[0].hi, 2500, 1e-9);
+  near('the width is the same from either side', flip[0].rangePct, same[0].rangePct, 1e-9);
+  check('a pool on another chain is not a match', W.heldIn({ network: 'bsc', address: '0xaa', baseTokenId: 'bsc_' + T0 }).length === 0);
+  check('a pool with neither token as its base is refused', W.heldIn(pool(OWNER)).length === 0);
+  W.rememberPositions({ at: Date.now() - 25 * 3600e3, positions: [pos({})] });
+  check('yesterday\'s reading is not used', W.heldIn(pool(T0)).length === 0);
+  W.forget();
+  check('forgetting removes everything stored', Object.keys(mem).length === 0 && W.address() === null);
+}
+
+/* ------------------------------------------- what the fees are shared with */
+
+suite('depth — liquidity at the price, not money in the pool');
+{
+  const Q96 = 2 ** 96;
+  const WETH = '0x4200000000000000000000000000000000000006', USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913';
+  const price = 2000, L = 1e18;                                     // USDC per WETH
+  const raw = Math.sqrt(price * Math.pow(10, 6 - 18));
+  const rpc = (over = {}) => async (url, o) => ({ ok: true, status: 200, json: async () => JSON.parse(o.body).map((c) => {
+    const { to, data } = c.params[0];
+    const map = Object.assign({ '0x1a686502': num(BigInt(L)), '0x3850c7bd': num(BigInt(Math.round(raw * Q96))),
+      '0x313ce567': num(to === USDC ? 6 : 18) }, over);
+    return { id: c.id, result: map[data] ? '0x' + map[data] : '0x' };
+  }) });
+  const pool = { network: 'base', address: '0x' + 'a'.repeat(40), baseTokenId: 'base_' + WETH, quoteTokenId: 'base_' + USDC,
+    basePriceInQuote: price, basePriceUsd: price, tvlUsd: 1e6 };
+  const files = ['util', 'fees', 'backtest', 'swap', 'analyze', 'model', 'positions'];
+  const LP = loadLP(files, { fetch: rpc() });
+  const d = await LP.positions.depth(pool);
+  near('depth is 2·L·√P in dollars', d.usd / (2 * L * raw / 1e6), 1, 1e-9);
+  const flipped = await LP.positions.depth(Object.assign({}, pool, { baseTokenId: 'base_' + USDC, quoteTokenId: 'base_' + WETH,
+    basePriceInQuote: 1 / price, basePriceUsd: 1 }));
+  near('and the same when the source quotes the pair the other way', flipped.usd / d.usd, 1, 1e-9);
+  check('a price that fits neither order is refused', await LP.positions.depth(Object.assign({}, pool, { basePriceInQuote: 50 })) === null);
+  check('a chain with no public node gives null', await LP.positions.depth(Object.assign({}, pool, { network: 'solana' })) === null);
+  check('no active liquidity gives null, not infinite fees',
+    await loadLP(files, { fetch: rpc({ '0x1a686502': num(0) }) }).positions.depth(pool) === null);
+
+  // The point of it: a deposit's predicted share must be its real share of the pool's liquidity.
+  const A = LP.analyze, lo = 1600, hi = 2500, mine = 1e15;
+  const h = LP.positions.holdings({ liquidity: String(mine), tickLower: Math.log(lo * 1e-12) / Math.log(1.0001),
+    tickUpper: Math.log(hi * 1e-12) / Math.log(1.0001) }, BigInt(Math.round(raw * Q96)), 0, 18, 6);
+  const value = h.amount0 * price + h.amount1;
+  near('value × efficiency ÷ depth equals L ÷ L of the pool', value * A.capitalEfficiency(price, lo, hi) / d.usd / (mine / L), 1, 1e-6);
+
+  const bars = Array.from({ length: 40 }, (_, i) => ({ t: i * 864e5, o: 1, h: price * 1.02, l: price * 0.98, c: price * (1 + 0.01 * (i % 2)), v: 1e6 }));
+  const run = (depth, type = 'cl') => A.run({ hist: bars, depth, feeInfo: { type, fee: 0.3, lpShare: 1, confidence: 'api', notes: [], profile: {} },
+    pool: { tvlUsd: 1e6, basePriceInQuote: price, volume: { h24: 1e6, h6: null, h1: null }, priceChange: {}, txns: {}, createdAt: '2024-01-01' },
+    assumptions: { positionUsd: 1000, holdDays: 30, rangePct: 20 } });
+  const five = run({ usd: 5e6, ratio: 5 }), none = run(null), cp = run(null, 'cpmm');
+  near('five times the depth is a fifth of the fees', five.fees.aprFullRange * 5, none.fees.aprFullRange, 1e-9);
+  near('over the past window too', five.il.realised.feePct * 5, none.il.realised.feePct, 1e-9);
+  near('and in the range replay', five.range.backtest.feesPct * 5, none.range.backtest.feesPct, 1e-9);
+  near('and in the model behind What if', LP.model.paramsFrom(five).R, 5e6, 0);
+  near('the pool average is not affected', five.fees.aprAverage, none.fees.aprAverage, 1e-12);
+  check('unread depth is an upper limit and earns no grade', none.fees.upperLimit && none.overall === null && /upper limit/.test(none.incomplete));
+  check('read depth is graded', five.overall !== null && !five.fees.upperLimit);
+  check('a constant-product pool needs no depth', cp.overall !== null && !cp.fees.upperLimit && cp.fees.crowd === 1);
+}
 
 report();

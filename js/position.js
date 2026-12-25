@@ -99,6 +99,14 @@ LP.position = (function () {
     return -1;      // entry is after the last bar, i.e. today
   }
 
+  /** The close on a day, or null when the bars do not reach it. */
+  function closeOn(bars, date) {
+    const t = Date.parse(date + 'T00:00:00Z');
+    if (!bars || !bars.length || !(t >= bars[0].t)) return null;
+    const i = entryIndex(bars, date);
+    return i < 0 ? bars[bars.length - 1].c : bars[i].c;
+  }
+
   /**
    * How the position has actually done since entry, replayed against real bars.
    *
@@ -110,7 +118,7 @@ LP.position = (function () {
     if (!pos) return null;
     const bars = r.stats ? r.stats.bars : [];
     const lpFeeFrac = (r.fees.feePct / 100) * r.fees.lpShare;
-    const tvl = r.pool.tvlUsd;
+    const tvl = r.fees.sharedWith || r.pool.tvlUsd;
     const priceNow = r.pool.basePriceInQuote;
     const entryPrice = pos.entryPrice > 0 ? pos.entryPrice : priceNow;
     const ratio = priceNow / entryPrice;
@@ -136,14 +144,21 @@ LP.position = (function () {
 
     let feesPct = null, ilPct = null, inRangePct = null, replayed = false;
 
-    if (r.isCl && pos.rangePct > 0 && slice.length >= 2) {
-      const w = pos.rangePct / 100;
+    // A range read from the chain is exact. One typed in is a percentage around the entry.
+    const exact = pos.lo > 0 && pos.hi > pos.lo;
+    const bounds = !r.isCl ? null
+      : exact ? { lo: pos.lo, hi: pos.hi }
+      : pos.rangePct > 0 ? { lo: entryPrice * (1 - pos.rangePct / 100),
+                             hi: entryPrice * (1 + pos.rangePct / 100) }
+      : null;
+
+    if (bounds && slice.length >= 2) {
       const bt = LP.backtest.run(slice, {
-        P0: entryPrice, pa: entryPrice * (1 - w), pb: entryPrice * (1 + w),
-        lpFeeFrac, tvl
+        P0: entryPrice, pa: bounds.lo, pb: bounds.hi, lpFeeFrac, tvl, fixed: exact
       });
       if (bt) {
-        feesPct = bt.feesPct; ilPct = bt.ilPct; inRangePct = bt.pctTimeInRange; replayed = true;
+        feesPct = bt.feesPct; inRangePct = bt.pctTimeInRange; replayed = true;
+        ilPct = exact ? LP.analyze.ilRange(priceNow, entryPrice, bounds.lo, bounds.hi) * 100 : bt.ilPct;
       }
     } else if (slice.length >= 2) {
       const vol = slice.reduce((a, b) => a + (b.v || 0), 0);
@@ -155,18 +170,15 @@ LP.position = (function () {
 
     // No history to replay: fall back to the closed forms, clearly flagged.
     if (!replayed) {
-      ilPct = r.isCl && pos.rangePct > 0
-        ? (LP.analyze.ilCl(ratio, 1, 1 - pos.rangePct / 100, 1 + pos.rangePct / 100) || 0) * 100
-        : LP.analyze.ilV2(ratio) * 100;
+      ilPct = (bounds
+        ? LP.analyze.ilRange(priceNow, entryPrice, bounds.lo, bounds.hi) || 0
+        : LP.analyze.ilV2(ratio)) * 100;
       feesPct = 0;
       inRangePct = null;
     }
 
     const netPct = (feesPct || 0) + (ilPct || 0);
-    const inRangeNow = r.isCl && pos.rangePct > 0
-      ? priceNow >= entryPrice * (1 - pos.rangePct / 100) &&
-        priceNow <= entryPrice * (1 + pos.rangePct / 100)
-      : true;
+    const inRangeNow = bounds ? priceNow >= bounds.lo && priceNow <= bounds.hi : true;
 
     return {
       entryPrice, priceNow, ratio, movePct: (ratio - 1) * 100,
@@ -177,9 +189,7 @@ LP.position = (function () {
       feesUsd: feesPct === null ? null : (feesPct / 100) * pos.sizeUsd,
       ilUsd: ilPct === null ? null : (ilPct / 100) * pos.sizeUsd,
       netUsd: (netPct / 100) * pos.sizeUsd,
-      bounds: r.isCl && pos.rangePct > 0
-        ? { lo: entryPrice * (1 - pos.rangePct / 100), hi: entryPrice * (1 + pos.rangePct / 100) }
-        : null,
+      bounds,
       // Annualised, so it is comparable with the fee APR everywhere else.
       aprPct: daysHeld > 0 && feesPct !== null ? (feesPct / daysHeld) * 365 : null
     };
@@ -187,10 +197,42 @@ LP.position = (function () {
 
   /* ------------------------------------------------------------------ render */
 
+  /** The position the remembered address holds here, or null. */
+  function held(r) {
+    const all = LP.wallet ? LP.wallet.heldIn(r.pool) : [];
+    return all.length ? Object.assign({ count: all.length }, all[0]) : null;
+  }
+
+  /*
+   * What was read from the chain, then the one thing it does not say. When a position was opened
+   * is in its history, and public nodes do not serve history that far back.
+   */
+  function renderHeld(r, h) {
+    const u = U();
+    return `<section class="card position">
+      <h3>Your position</h3>
+      <p>${esc(LP.wallet.short(h.owner))} holds ${h.valueUsd === null ? 'a position' :
+        '<strong>' + u.usd(h.valueUsd) + '</strong>'} here${h.staked ? ', staked in the farm' : ''}${
+        h.count > 1 ? '. It is one of ' + h.count + ' in this pool' : ''}.
+        ${h.fullRange ? 'It covers the full range.' : 'Its range is ' + u.price(h.lo) + ' to ' +
+          u.price(h.hi) + ', and the price is ' + (h.inRange ? '<span class="up">inside it</span>.' :
+          '<strong class="down">outside it, so it is earning nothing</strong>.')}
+        ${h.feesUsd === null ? '' : u.usd(h.feesUsd) + ' in fees is waiting to be collected.'}</p>
+      <p class="muted">That size and range now fill in the rest of this page. Add the day you opened
+        it to see whether it has beaten holding.</p>
+      ${renderForm(r, { sizeUsd: h.valueUsd === null ? r.assumptions.positionUsd : Math.round(h.valueUsd * 100) / 100,
+        entryPrice: '', entryDate: '', rangePct: h.rangePct, lo: h.fullRange ? null : h.lo,
+        hi: h.fullRange ? null : h.hi, fromChain: true }, true)}
+    </section>`;
+  }
+
   function render(r) {
     local.result = r;
     const pos = current(r);
     const u = U();
+
+    const h = !pos && !local.editing ? held(r) : null;
+    if (h) return renderHeld(r, h);
 
     if (!pos && !local.editing) {
       return `<section class="card position">
@@ -211,28 +253,29 @@ LP.position = (function () {
     </section>`;
   }
 
-  function renderForm(r, p) {
+  function renderForm(r, p, fromWallet) {
+    const fixed = p.fromChain;
     return `
       <p class="muted">Saved in this browser only — nothing leaves your machine.</p>
       <div class="fields">
         <label>Position size (USD)
-          <input type="number" id="posSize" min="1" step="100" value="${p.sizeUsd}">
+          <input type="number" id="posSize" min="0" step="any" value="${p.sizeUsd}">
         </label>
         <label>Entry price (${esc(r.pool.baseSymbol || 'base')} in ${esc(r.pool.quoteSymbol || 'quote')})
           <input type="number" id="posPrice" min="0" step="any" value="${p.entryPrice}">
-          <em>now ${U().price(r.pool.basePriceInQuote)}</em>
+          <em id="posPriceNote">now ${U().price(r.pool.basePriceInQuote)}</em>
         </label>
         <label>Entry date
           <input type="date" id="posDate" value="${esc(p.entryDate)}" max="${todayIso()}">
         </label>
-        ${r.isCl ? `<label>Your range (&plusmn;%)
+        ${r.isCl && !fixed ? `<label>Your range (&plusmn;%)
           <input type="number" id="posRange" min="0.5" max="95" step="0.5" value="${p.rangePct || r.assumptions.rangePct}">
           <em>around your entry price</em>
         </label>` : ''}
       </div>
       <div class="pos-actions">
         <button class="btn" id="posSave">Save position</button>
-        <button class="btn secondary" id="posCancel">Cancel</button>
+        ${fromWallet ? '' : '<button class="btn secondary" id="posCancel">Cancel</button>'}
       </div>`;
   }
 
@@ -288,7 +331,10 @@ LP.position = (function () {
 
       ${perf.replayed
         ? '<p class="fineprint">Replayed against the pool\'s real daily bars since your entry date, ' +
-          'using today\'s TVL for the fee share.</p>'
+          (r.fees.measured ? 'sharing fees with the liquidity at today\'s price.</p>'
+            : r.fees.upperLimit ? 'using today\'s TVL for the fee share. This pool is concentrated and ' +
+              'its depth could not be read, so real fees are lower, possibly by several times.</p>'
+            : 'using today\'s TVL for the fee share.</p>')
         : '<p class="fineprint">No daily bars cover your entry date, so impermanent loss is computed ' +
           'from the price move alone and fees are not estimated.</p>'}
 
@@ -333,8 +379,27 @@ LP.position = (function () {
       clear(r.pool); local.editing = false; local.draft = null; onChange();
     });
 
+    // Picking a date fills in that day's price, unless a price has been typed.
+    const dateEl = el('posDate'), priceEl = el('posPrice'), note = el('posPriceNote');
+    let typed = false;
+    if (priceEl) priceEl.addEventListener('input', () => { typed = true; });
+    if (dateEl && priceEl) dateEl.addEventListener('change', () => {
+      if (typed) return;
+      const c = closeOn(r.stats ? r.stats.bars : [], dateEl.value);
+      if (c !== null) priceEl.value = Number(c.toPrecision(8));
+      note.textContent = c !== null ? 'the close that day'
+        : 'no price history for that day, so enter it yourself';
+    });
+
     const saveBtn = el('posSave');
     if (saveBtn) saveBtn.addEventListener('click', () => {
+      const chain = local.draft && local.draft.fromChain ? local.draft
+        : !current(r) && !local.editing ? held(r) : null;
+      if (chain && !(dateEl.value && parseFloat(priceEl.value) > 0)) {
+        note.textContent = dateEl.value ? 'enter the price that day' : 'pick the day you opened it first';
+        (dateEl.value ? priceEl : dateEl).focus();
+        return;
+      }
       const num = (id, dflt) => {
         const e = el(id); if (!e) return dflt;
         const v = parseFloat(e.value);
@@ -348,6 +413,8 @@ LP.position = (function () {
         rangePct: r.isCl ? U().clamp(num('posRange', r.assumptions.rangePct), 0.5, 95) : null,
         savedAt: Date.now()
       };
+      if (chain) Object.assign(pos, { rangePct: chain.rangePct, fromChain: true,
+        lo: chain.fullRange ? null : chain.lo, hi: chain.fullRange ? null : chain.hi });
       const ok = save(r.pool, pos);
       local.editing = false; local.draft = null;
       onChange(ok ? null : 'Could not save to this browser (private window or blocked site data). ' +
@@ -358,5 +425,5 @@ LP.position = (function () {
 
   function reset() { local.editing = false; local.draft = null; }
 
-  return { render, wire, reset, current, performance, load, save, clear, listAll, defaultsFor };
+  return { render, wire, reset, current, performance, load, save, clear, listAll, defaultsFor, held, closeOn };
 })();

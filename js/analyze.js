@@ -60,6 +60,19 @@ LP.analyze = (function () {
   }
 
   /**
+   * The same comparison for a range that is not centred on the entry, including one opened
+   * entirely above or below the price. There the basket is a single token, which is what
+   * pinning the entry to the nearer edge gives.
+   */
+  function ilRange(P, P0, pa, pb) {
+    if (!(P > 0 && P0 > 0 && pa > 0 && pb > pa)) return null;
+    const pin = (p) => Math.min(Math.max(p, pa), pb);
+    const x = (p) => 1 / Math.sqrt(pin(p)) - 1 / Math.sqrt(pb);
+    const y = (p) => Math.sqrt(pin(p)) - Math.sqrt(pa);
+    return (x(P) * P + y(P)) / (x(P0) * P + y(P0)) - 1;
+  }
+
+  /**
    * Capital efficiency of a range vs full-range, for the same fee-earning depth.
    *   E = 1 / (1 - (sqrt(P/pb) + sqrt(pa/P)) / 2)
    * For a geometric range [P/m, P*m] this reduces to 1/(1 - 1/sqrt(m)).
@@ -194,7 +207,10 @@ LP.analyze = (function () {
   /* ------------------------------------------------------------ main analysis */
 
   /**
-   * @param ctx {pool, cross, hist, feeInfo, assumptions:{positionUsd, rangePct, holdDays}}
+   * @param ctx {pool, cross, hist, feeInfo, depth, assumptions:{positionUsd, rangePct, holdDays}}
+   *   depth is LP.positions.depth(pool): what a deposit shares the fees with. A concentrated pool
+   *   without it is measured against its TVL, which overstates fees by an unknown multiple, so
+   *   those figures are marked as an upper limit and earn no grade.
    */
   function run(ctx) {
     const pool = ctx.pool;
@@ -206,6 +222,11 @@ LP.analyze = (function () {
     const vol24 = pool.volume.h24;
     const feeFrac = feeInfo.fee / 100;
     const lpFeeFrac = feeFrac * feeInfo.lpShare;
+
+    const concentrated = feeInfo.type === 'cl';
+    const measured = concentrated && ctx.depth && ctx.depth.usd > 0;
+    const sharedWith = measured ? ctx.depth.usd : tvl;      // what fees are divided by
+    const upperLimit = concentrated && !measured;
 
     /* --- Goal 2: V/R ratio ------------------------------------------------ */
     const vr24 = tvl > 0 && vol24 !== null ? vol24 / tvl : null;
@@ -222,9 +243,13 @@ LP.analyze = (function () {
     }
 
     /* --- Fee APR --------------------------------------------------------- */
-    const feeAprFullRange = vr24 !== null ? vr24 * lpFeeFrac * 365 * 100 : null;
-    const feeApr3d = vr3d !== null ? vr3d * lpFeeFrac * 365 * 100 : null;
-    const dailyFeeYield = vr24 !== null ? vr24 * lpFeeFrac : null;
+    // Average is what the pool pays per dollar in it. Full range is what a deposit spread over
+    // every price gets, once the concentrated ones have taken their larger share.
+    const crowd = sharedWith > 0 && tvl > 0 ? sharedWith / tvl : 1;
+    const feeAprAverage = vr24 !== null ? vr24 * lpFeeFrac * 365 * 100 : null;
+    const feeAprFullRange = feeAprAverage !== null ? feeAprAverage / crowd : null;
+    const feeApr3d = vr3d !== null ? vr3d * lpFeeFrac * 365 * 100 / crowd : null;
+    const dailyFeeYield = vr24 !== null ? vr24 * lpFeeFrac / crowd : null;
     const feesPerDayOnPosition = dailyFeeYield !== null && a.positionUsd ? dailyFeeYield * a.positionUsd : null;
     const poolFeesPerDay = vol24 !== null ? vol24 * feeFrac : null;
 
@@ -251,7 +276,7 @@ LP.analyze = (function () {
       // Fees over the same window, using actual historical volume but current TVL.
       const volWindow = stats.volumeSumLast(n);
       const known = slice.every((b) => b.v !== null);
-      const feePct = tvl > 0 && known ? (volWindow * lpFeeFrac / tvl) * 100 : null;
+      const feePct = sharedWith > 0 && known ? (volWindow * lpFeeFrac / sharedWith) * 100 : null;
       realised = {
         windowDays: n,
         priceRatio: r,
@@ -264,14 +289,18 @@ LP.analyze = (function () {
     }
 
     let ilScore = null;
-    if (realised && realised.feePct !== null) {
+    if (realised && realised.feePct !== null && !upperLimit) {
       const cover = Math.abs(realised.ilPct) < 1e-9 ? 3 : realised.feePct / Math.abs(realised.ilPct);
       ilScore = LP.util.clamp(cover * 50, 0, 100);
       // Beating a zero divergence with a rounding error still isn't a good pool. A pegged pair
       // clears this goal trivially, so cap the score when there is barely any fee income to win.
+      // In a concentrated pool, judge that income at the range being considered: nobody has to
+      // spread a deposit over every price, and the range scales fees and divergence alike.
       if (feeAprFullRange !== null) {
-        if (feeAprFullRange < 1) ilScore = Math.min(ilScore, 40);
-        else if (feeAprFullRange < 3) ilScore = Math.min(ilScore, 60);
+        const w = Math.min((a.rangePct || 20) / 100, 0.95);
+        const apr = feeAprFullRange * (concentrated ? capitalEfficiency(1, 1 - w, 1 + w) || 1 : 1);
+        if (apr < 1) ilScore = Math.min(ilScore, 40);
+        else if (apr < 3) ilScore = Math.min(ilScore, 60);
       }
     }
 
@@ -291,7 +320,7 @@ LP.analyze = (function () {
         efficiency: eff,
         feeAprInRange: feeAprFullRange !== null && eff !== null ? feeAprFullRange * eff : null,
         bars: btBars,
-        backtest: btBars ? LP.backtest.run(btBars, { pa, pb, P0, lpFeeFrac, tvl, efficiency: eff }) : null
+        backtest: btBars ? LP.backtest.run(btBars, { pa, pb, P0, lpFeeFrac, tvl: sharedWith, efficiency: eff }) : null
       };
     }
 
@@ -317,7 +346,11 @@ LP.analyze = (function () {
      */
     let incomplete = null;
     if (ilScore === null) {
-      incomplete = 'Without price history we can only measure volume against reserves, which says ' +
+      incomplete = upperLimit && realised
+        ? 'This pool is concentrated, and how much liquidity sits at the current price could not be ' +
+          'read. Fees are shared by that amount, so the fee figures below are an upper limit and ' +
+          'could be several times too high. No overall grade is shown on that basis.'
+        : 'Without price history we can only measure volume against reserves, which says ' +
         'nothing about whether fees would have beaten simply holding the two tokens. That is half ' +
         'the question, so no overall grade is shown.';
       overall = null;
@@ -339,6 +372,8 @@ LP.analyze = (function () {
         lpShare: feeInfo.lpShare,
         confidence: feeInfo.confidence,
         aprFullRange: feeAprFullRange,
+        aprAverage: feeAprAverage,
+        sharedWith, crowd, measured: !!measured, upperLimit,
         apr3d: feeApr3d,
         dailyYield: dailyFeeYield,
         onPositionPerDay: feesPerDayOnPosition,
@@ -348,7 +383,7 @@ LP.analyze = (function () {
       range, rangeScore,
       flags,
       incomplete,
-      overall: overall === null ? null : { score: overall, grade: grade(overall) }
+      overall: overall === null ? null : { score: overall, grade: grade(Math.round(overall)) }
     };
   }
 
@@ -499,6 +534,6 @@ LP.analyze = (function () {
     return flags;
   }
 
-  return { run, ilV2, ilCl, clValue, capitalEfficiency, breakevenDivergence, historyStats,
+  return { run, ilV2, ilCl, ilRange, clValue, capitalEfficiency, breakevenDivergence, historyStats,
            volumeTrend, regime, grade };
 })();

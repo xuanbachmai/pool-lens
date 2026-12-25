@@ -70,6 +70,11 @@ async function fetchPool(network, address) {
     // Needed by the bleed check: which two assets, and which DEX, so the swap fee can be
     // resolved when GeckoTerminal does not report one.
     dexId: rel.dex?.data?.id || null,
+    // The same fields the app's own pool object carries, for LP.positions.depth.
+    shape: { network, address: String(a.address || address).toLowerCase(),
+      baseTokenId: rel.base_token?.data?.id, quoteTokenId: rel.quote_token?.data?.id,
+      basePriceInQuote: Number(a.base_token_price_quote_token), basePriceUsd: Number(a.base_token_price_usd),
+      tvlUsd: Number(a.reserve_in_usd) },
     tokens: [rel.base_token?.data?.id, rel.quote_token?.data?.id].map(stripNetwork)
   };
 }
@@ -310,7 +315,14 @@ function evaluateBleed(position, pool, ctx) {
   }
 
   const lpFeeFrac = (fees.fee / 100) * fees.lpShare;
-  const feeApr = (pool.volume24h / pool.tvl) * lpFeeFrac * 365 * 100;
+  // Both sides are for a full-range deposit, so a concentrated pool's fees are divided by its depth
+  // at the price and not by its TVL. Without the depth the answer would flatter the pool.
+  if (fees.type === 'cl' && !(pool.depthUsd > 0)) {
+    return none(`${label}: bleed — the liquidity at the current price could not be read, so fee ` +
+      `income would have been overstated.`);
+  }
+  const sharedWith = fees.type === 'cl' ? pool.depthUsd : pool.tvl;
+  const feeApr = (pool.volume24h / sharedWith) * lpFeeFrac * 365 * 100;
   const lvrApr = LP.lvr.lvrApr(pv.sigma);
   if (!(lvrApr > 0)) return { fired: [], problem: null, detail: null };
 
@@ -484,7 +496,7 @@ async function main() {
    * js/lvr.js and js/vol.js rather than a Node copy of the same formulas, so the alert and the
    * page it refers to cannot disagree.
    */
-  const ctx = loadWithVolTable();
+  const ctx = loadWithVolTable(undefined, { fetch: globalThis.fetch });
   if (ctx.vol) {
     console.log(`Volatility table: ${ctx.vol.tokenCount()} tokens over ` +
       `${ctx.vol.windowDays()} days to ${ctx.vol.asOf()} (${ctx.vol.ageDays()} days old).\n`);
@@ -538,9 +550,11 @@ async function main() {
     }
 
     /*
-     * The bleed check needs no network of its own -- the volatility table is committed and the
-     * pool state is already in hand -- so it cannot fail the run, only decline to answer.
+     * The bleed check asks a public node how much liquidity sits at the price. tryDepth answers
+     * null instead of throwing, so it still cannot fail the run, only decline to answer.
      */
+    const depth = await ctx.LP.positions.tryDepth(pool.shape);
+    pool.depthUsd = depth ? depth.usd : null;
     const bleed = evaluateBleed(pos, pool, ctx);
     fired.push(...bleed.fired);
     if (bleed.problem) problems.push(bleed.problem);

@@ -18,10 +18,14 @@
  * Checking balances alone would therefore miss most of the money: on Base the concentrated
  * pools hold several times what the v2-style ones do. Both paths are implemented.
  *
+ * Finding a position is half of it. enrich() then reads the pool's price, works out what the
+ * position holds, and prices it in dollars, so the list says what you have rather than which
+ * ticks it sits between.
+ *
  * What this cannot see, stated because a position list that silently omits things is worse than
- * no list: anything staked into a farm or gauge (the LP token is held by the gauge, not by you),
- * anything inside a vault or auto-compounder, and any DEX whose position manager is not in the
- * table below.
+ * no list: anything staked outside the PancakeSwap farms below (the farm holds the position, not
+ * you), Uniswap v4 (its manager cannot list what an address owns), anything inside a vault or
+ * auto-compounder, and any DEX whose position manager is not in the table below.
  */
 window.LP = window.LP || {};
 
@@ -40,37 +44,74 @@ LP.positions = (function () {
 
   /*
    * Concentrated-liquidity position managers. Each holds positions as NFTs with the same
-   * Uniswap v3 interface, which is why one decoder serves all of them.
+   * Uniswap v3 interface, which is why one decoder serves all of them. The factory is what turns
+   * a token pair into its pool; each was read from the manager's own factory() on 2026-12-25.
+   *
+   * Slipstream differs in one field: where the others return the fee, it returns the tick
+   * spacing, and the fee has to be asked of the pool.
    */
+  const UNI = '0x1F98431c8aD98523631AE4a59f267346ea31F984';
+  const CAKE = '0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865';
+  const CAKE_NPM = '0x46A15B0b27311cedF172AB29E4f4766fbE7F4364';
   const MANAGERS = {
     base: [
-      { name: 'Uniswap v3', address: '0x03a520b32C04BF3bEEf7BEb72E919cf822Ed34f1' },
-      { name: 'Aerodrome Slipstream', address: '0x827922686190790b37229fd06084350E74485b72' }
+      { name: 'Uniswap v3', address: '0x03a520b32C04BF3bEEf7BEb72E919cf822Ed34f1',
+        factory: '0x33128a8fC17869897dcE68Ed026d694621f6FDfD' },
+      { name: 'Aerodrome Slipstream', address: '0x827922686190790b37229fd06084350E74485b72',
+        factory: '0x5e7BB104d84c7CB9B682AaC2F3d509f5F406809A', slipstream: true },
+      { name: 'PancakeSwap v3', address: CAKE_NPM, factory: CAKE }
     ],
     bsc: [
-      { name: 'Uniswap v3', address: '0x7b8A01B39D58278b5DE7e48c8449c9f4F5170613' },
-      { name: 'PancakeSwap v3', address: '0x46A15B0b27311cedF172AB29E4f4766fbE7F4364' }
+      { name: 'Uniswap v3', address: '0x7b8A01B39D58278b5DE7e48c8449c9f4F5170613',
+        factory: '0xdB1d10011AD0Ff90774D0C6Bb92e5C5c8b4461F7' },
+      { name: 'PancakeSwap v3', address: CAKE_NPM, factory: CAKE }
     ],
     eth: [
-      { name: 'Uniswap v3', address: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88' }
+      { name: 'Uniswap v3', address: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88', factory: UNI },
+      { name: 'PancakeSwap v3', address: CAKE_NPM, factory: CAKE }
     ],
     arbitrum: [
-      { name: 'Uniswap v3', address: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88' }
+      { name: 'Uniswap v3', address: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88', factory: UNI },
+      { name: 'PancakeSwap v3', address: CAKE_NPM, factory: CAKE }
     ],
     optimism: [
-      { name: 'Uniswap v3', address: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88' }
+      { name: 'Uniswap v3', address: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88', factory: UNI }
     ],
     polygon_pos: [
-      { name: 'Uniswap v3', address: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88' }
+      { name: 'Uniswap v3', address: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88', factory: UNI }
     ]
   };
+
+  /*
+   * PancakeSwap's farms. Staking hands the NFT to the farm, so the manager says you own nothing,
+   * but the farm keeps the same list-by-owner interface and can be asked directly. Most
+   * PancakeSwap positions are staked, so without this the BSC list was missing its main case.
+   */
+  const FARMS = {
+    bsc: [{ name: 'PancakeSwap v3', address: '0x556B9306565093C855AEA9AE92A594704c2Cd59e', manager: CAKE_NPM }],
+    eth: [{ name: 'PancakeSwap v3', address: '0x556B9306565093C855AEA9AE92A594704c2Cd59e', manager: CAKE_NPM }],
+    base: [{ name: 'PancakeSwap v3', address: '0xC6A2Db661D5a5690172d8eB0a7DEA2d3008665A3', manager: CAKE_NPM }],
+    arbitrum: [{ name: 'PancakeSwap v3', address: '0x5e09ACf80C0296740eC5d6F643005a4ef8DaA694', manager: CAKE_NPM }]
+  };
+
+  /** Everywhere on a chain that can hold a position for an address. */
+  const holders = (chain) => (MANAGERS[chain] || [])
+    .map((m) => Object.assign({ manager: m.address }, m))
+    .concat((FARMS[chain] || []).map((f) => Object.assign({ staked: true }, f,
+      { factory: (MANAGERS[chain].find((m) => m.address === f.manager) || {}).factory })));
 
   /* Function selectors. Hand-encoded because every one of these takes a single word. */
   const SEL = {
     balanceOf: '0x70a08231',
     totalSupply: '0x18160ddd',
     tokenOfOwnerByIndex: '0x2f745c59',
-    positions: '0x99fbab88'
+    positions: '0x99fbab88',
+    getPool: '0x1698ee82',        // (token0, token1, fee)
+    getPoolSpacing: '0x28af8d0b', // (token0, token1, tickSpacing), Slipstream only
+    slot0: '0x3850c7bd',
+    fee: '0xddca3f43',
+    decimals: '0x313ce567',
+    collect: '0xfc6f7865'
   };
 
   const MAX_NFTS = 60;          // a wallet, not a protocol treasury holding 120,000
@@ -98,6 +139,16 @@ LP.positions = (function () {
    * HTTP round trips. Chunked, because a batch of several hundred is refused by some nodes.
    */
   async function batchCall(chain, calls, chunk = 20) {
+    for (let attempt = 0; ; attempt++) {
+      try { return await batchOnce(chain, calls, chunk); } catch (e) {
+        // A per-second limit has passed by the time this resumes. Anything else is not retried.
+        if (attempt >= 2 || !/rate|limit/i.test(e.message || '')) throw e;
+        await new Promise((r) => setTimeout(r, 1200));
+      }
+    }
+  }
+
+  async function batchOnce(chain, calls, chunk) {
     const url = RPC[chain];
     if (!url) throw new Error('No public RPC configured for ' + chain + '.');
     const out = new Array(calls.length).fill(null);
@@ -106,7 +157,7 @@ LP.positions = (function () {
       const slice = calls.slice(i, i + chunk);
       const body = slice.map((c, j) => ({
         jsonrpc: '2.0', id: i + j, method: 'eth_call',
-        params: [{ to: c.to, data: c.data }, 'latest']
+        params: [Object.assign({ to: c.to, data: c.data }, c.from ? { from: c.from } : {}), 'latest']
       }));
       let res;
       try {
@@ -130,6 +181,10 @@ LP.positions = (function () {
         throw new Error('The ' + chain + ' RPC rejected the batch. ' + msg);
       }
       for (const r of json) {
+        // One call in a batch can hit the limit alone. That is not a revert, and not an answer.
+        if (r && r.error && /rate|limit reached|too many/i.test(r.error.message || '')) {
+          throw new Error('The ' + chain + ' RPC hit its rate limit.');
+        }
         // A reverted call is information, not an error: it usually means "not that kind of pool".
         if (r && typeof r.id === 'number') out[r.id] = (r.result && r.result !== '0x') ? r.result : null;
       }
@@ -149,12 +204,11 @@ LP.positions = (function () {
    * positions somebody has already exited.
    */
   async function scanConcentrated(chain, owner, onProgress, errors) {
-    const managers = MANAGERS[chain] || [];
-    if (!managers.length) return [];
     const found = [];
 
-    for (const m of managers) {
-      if (onProgress) onProgress('Checking ' + m.name + '…');
+    for (const m of holders(chain)) {
+      const label = m.name + (m.staked ? ' farm' : '');
+      if (onProgress) onProgress('Checking ' + label + '…');
       let counts;
       try {
         counts = await batchCall(chain, [{ to: m.address, data: SEL.balanceOf + padAddr(owner) }]);
@@ -165,7 +219,7 @@ LP.positions = (function () {
          * found" for an address that might hold a great deal. A manager that could not be
          * read is not a manager with no positions, and the difference is the whole point.
          */
-        if (errors) errors.push(m.name + ' could not be read: ' + (e.message || e));
+        if (errors) errors.push(label + ' could not be read: ' + (e.message || e));
         continue;
       }
       const count = counts[0] ? Number(toBig(word(counts[0], 0))) : 0;
@@ -179,7 +233,7 @@ LP.positions = (function () {
       const ids = (await batchCall(chain, idCalls))
         .map((h) => (h ? toBig(word(h, 0)) : null)).filter((v) => v !== null);
 
-      const posCalls = ids.map((id) => ({ to: m.address, data: SEL.positions + padNum(id) }));
+      const posCalls = ids.map((id) => ({ to: m.manager, data: SEL.positions + padNum(id) }));
       const positions = await batchCall(chain, posCalls);
 
       positions.forEach((hex, i) => {
@@ -193,7 +247,13 @@ LP.positions = (function () {
           tokenId: ids[i].toString(),
           token0: '0x' + word(hex, 2).slice(24),
           token1: '0x' + word(hex, 3).slice(24),
-          feeTier: Number(toBig(word(hex, 4))) / 10000,
+          manager: m.manager,
+          factory: m.factory,
+          holder: m.staked ? m.address : owner,
+          staked: !!m.staked,
+          feeTier: m.slipstream ? null : Number(toBig(word(hex, 4))) / 10000,
+          poolKey: Number(toBig(word(hex, 4))),
+          slipstream: !!m.slipstream,
           tickLower: toInt24(word(hex, 5)),
           tickUpper: toInt24(word(hex, 6)),
           liquidity: liquidity.toString(),
@@ -206,6 +266,240 @@ LP.positions = (function () {
       }
     }
     return found;
+  }
+
+  /* ----------------------------------------------- what a position is worth - */
+
+  /**
+   * What a position holds, from its liquidity, its range and the pool's price.
+   *
+   * Prices come out as token1 per token0 in whole tokens. Outside the range the price is pinned
+   * to the nearer edge, which is what makes the position all one token there.
+   */
+  function holdings(p, sqrtPriceX96, tick, dec0, dec1) {
+    const s = Number(sqrtPriceX96) / 2 ** 96;
+    const sa = Math.pow(1.0001, p.tickLower / 2);
+    const sb = Math.pow(1.0001, p.tickUpper / 2);
+    if (!(s > 0) || !(sb > sa)) return null;
+    const L = Number(p.liquidity);
+    const c = Math.min(Math.max(s, sa), sb);
+    const scale = Math.pow(10, dec0 - dec1);
+    return {
+      amount0: L * (1 / c - 1 / sb) / Math.pow(10, dec0),
+      amount1: L * (c - sa) / Math.pow(10, dec1),
+      price: s * s * scale,
+      lo: sa * sa * scale,
+      hi: sb * sb * scale,
+      inRange: tick >= p.tickLower && tick < p.tickUpper
+    };
+  }
+
+  /**
+   * Dollar prices for both tokens, or null.
+   *
+   * One known price gives the other through the pool. When both are known and they disagree with
+   * the pool by more than double, one of them belongs to some other market and there is no telling
+   * which, so the position goes unpriced rather than showing a made-up fortune.
+   */
+  function dollarPrices(usd0, usd1, poolPrice) {
+    const a = usd0 > 0 ? usd0 : null, b = usd1 > 0 ? usd1 : null;
+    if (!(poolPrice > 0) || (a === null && b === null)) return null;
+    if (a !== null && b !== null) {
+      const off = a / b / poolPrice;
+      return off > 0.5 && off < 2 ? { usd0: a, usd1: b } : null;
+    }
+    return a !== null ? { usd0: a, usd1: a / poolPrice } : { usd0: b * poolPrice, usd1: b };
+  }
+
+  const DS_CHAIN = { base: 'base', bsc: 'bsc', eth: 'ethereum', arbitrum: 'arbitrum',
+    optimism: 'optimism', polygon_pos: 'polygon' };
+
+  /** Token prices in dollars, from each token's deepest market. Sends token addresses only. */
+  async function tokenPrices(chain, tokens) {
+    const out = {};
+    const want = [...new Set(tokens.map((t) => t.toLowerCase()))];
+    for (let i = 0; i < want.length; i += 30) {
+      const res = await fetch('https://api.dexscreener.com/tokens/v1/' + DS_CHAIN[chain] + '/' +
+        want.slice(i, i + 30).join(','));
+      if (!res.ok) throw new Error('prices returned HTTP ' + res.status);
+      for (const pair of await res.json()) {
+        const t = ((pair.baseToken || {}).address || '').toLowerCase();
+        const usd = parseFloat(pair.priceUsd);
+        const depth = (pair.liquidity || {}).usd || 0;
+        if (t && usd > 0 && (!out[t] || depth > out[t].depth)) out[t] = { usd, depth };
+      }
+    }
+    return out;
+  }
+
+  const MAX128 = 'f'.repeat(32).padStart(64, '0');
+
+  /**
+   * Fill in pool, price, holdings, dollar value and uncollected fees.
+   *
+   * The fees stored on a position are only updated when someone touches it, and are usually zero.
+   * The true figure comes from asking the node what collect() would return. That is a simulated
+   * read like every other call here: it needs no wallet, is never sent, and moves nothing.
+   */
+  async function enrich(chain, list, errors) {
+    if (!list.length) return list;
+
+    const tokens = [...new Set(list.flatMap((p) => [p.token0, p.token1]))];
+    const first = await batchCall(chain, list.map((p) => ({
+      to: p.factory,
+      data: (p.slipstream ? SEL.getPoolSpacing : SEL.getPool) +
+        padAddr(p.token0) + padAddr(p.token1) + padNum(p.poolKey)
+    })).concat(tokens.map((t) => ({ to: t, data: SEL.decimals }))));
+
+    list.forEach((p, i) => {
+      const a = first[i] ? '0x' + word(first[i], 0).slice(24) : null;
+      p.pool = a && !/^0x0+$/.test(a) ? a : null;
+    });
+    const dec = {};
+    tokens.forEach((t, i) => {
+      const h = first[list.length + i];
+      dec[t] = h ? Number(toBig(word(h, 0))) : null;
+    });
+
+    const live = list.filter((p) => p.pool);
+    const slots = await batchCall(chain, live.map((p) => ({ to: p.pool, data: SEL.slot0 })));
+    const owed = await batchCall(chain, live.map((p) => ({
+      to: p.manager, from: p.holder,
+      data: SEL.collect + padNum(p.tokenId) + padAddr(p.holder) + MAX128 + MAX128
+    })));
+    const slip = live.filter((p) => p.slipstream);
+    const fees = slip.length
+      ? await batchCall(chain, slip.map((p) => ({ to: p.pool, data: SEL.fee }))) : [];
+    slip.forEach((p, i) => { if (fees[i]) p.feeTier = Number(toBig(word(fees[i], 0))) / 10000; });
+
+    let usd = {};
+    try { usd = await tokenPrices(chain, tokens); } catch (e) {
+      if (errors) errors.push('Dollar values are missing: ' + (e.message || e));
+    }
+
+    live.forEach((p, i) => {
+      if (!slots[i] || dec[p.token0] === null || dec[p.token1] === null) return;
+      const h = holdings(p, toBig(word(slots[i], 0)), toInt24(word(slots[i], 1)),
+        dec[p.token0], dec[p.token1]);
+      if (!h) return;
+      Object.assign(p, h);
+      const $ = dollarPrices((usd[p.token0] || {}).usd, (usd[p.token1] || {}).usd, h.price);
+      p.valueUsd = $ ? h.amount0 * $.usd0 + h.amount1 * $.usd1 : null;
+      p.fees0 = owed[i] ? Number(toBig(word(owed[i], 0))) / Math.pow(10, dec[p.token0]) : null;
+      p.fees1 = owed[i] ? Number(toBig(word(owed[i], 1))) / Math.pow(10, dec[p.token1]) : null;
+      p.feesUsd = $ && p.fees0 !== null ? p.fees0 * $.usd0 + p.fees1 * $.usd1 : null;
+    });
+    return list;
+  }
+
+  /* ------------------------------------------------ what you compete against - */
+
+  /* Uniswap v4 keeps every pool in one contract; this one reads them. Each was checked against
+   * its chain's PoolManager on 2026-12-25. */
+  const STATE_VIEW = {
+    eth: '0x7ffe42c4a5deea5b0fec41c94c136cf115597227',
+    base: '0xa3c0c9b65bad0b08107aa264b0f3db444b867a71',
+    bsc: '0xd13dd3d6e93f276fafc9db9e6bb47c1180aee0c4',
+    arbitrum: '0x76fd297e2d437cd7f76d50f01afe6160f86e9990',
+    optimism: '0xc18a3169788f4f75a170290584eca6395c75ecdb',
+    polygon_pos: '0x5ea1bd7974c8a611cbab0bdcafcb1d9cc9b3ba5a'
+  };
+
+  /**
+   * Dollars of full-range liquidity that would be as deep as this pool is at its current price.
+   *
+   *   depth = 2 · L · √P, in dollars
+   *
+   * Fees are split by liquidity at the price, not by money in the pool. In a constant-product
+   * pool those are the same thing. In a concentrated one most of the money is packed around the
+   * price, so depth is several times the TVL, and dividing fees by TVL overstated what a deposit
+   * earns by that multiple: 2 to 15 times on the five pools it was first measured on.
+   *
+   * @returns {usd, ratio} with ratio = depth / TVL, or null when it cannot be read
+   */
+  async function depth(pool) {
+    const chain = pool.network;
+    const v4 = /^0x[0-9a-f]{64}$/i.test(pool.address || '');
+    if (!RPC[chain] || !(pool.basePriceInQuote > 0) || !(pool.basePriceUsd > 0)) return null;
+    const addr = (id) => String(id || '').split('_').pop().toLowerCase();
+    const base = addr(pool.baseTokenId), quote = addr(pool.quoteTokenId);
+    if (!/^0x[0-9a-f]{40}$/.test(base) || !/^0x[0-9a-f]{40}$/.test(quote)) return null;
+
+    const id = v4 ? pool.address.slice(2) : '';
+    const to = v4 ? STATE_VIEW[chain] : pool.address;
+    const res = await batchCall(chain, [
+      { to, data: v4 ? '0xfa6793d5' + id : '0x1a686502' },      // liquidity
+      { to, data: v4 ? '0xc815641c' + id : SEL.slot0 },
+      { to, data: v4 ? '0xc815641c' + id : '0xe76c01e4' },      // globalState, on Algebra pools
+      { to: base, data: SEL.decimals },
+      { to: quote, data: SEL.decimals }
+    ]);
+    const state = res[1] || res[2];
+    if (!res[0] || !state) return null;
+    const L = Number(toBig(word(res[0], 0)));
+    const s = Number(toBig(word(state, 0))) / 2 ** 96;
+    if (!(L > 0) || !(s > 0)) return null;
+
+    const native = (a) => /^0x(0{40}|e{40})$/.test(a);
+    const dec = (h, a) => h ? Number(toBig(word(h, 0))) : native(a) ? 18 : null;
+    const b = { dec: dec(res[3], base), usd: pool.basePriceUsd };
+    const q = { dec: dec(res[4], quote), usd: pool.basePriceUsd / pool.basePriceInQuote };
+    if (b.dec === null || q.dec === null) return null;
+
+    // The pair's order inside the contract is whichever one reproduces the price we already have.
+    // If neither does, this is not the pool it was taken for, and no figure is better than that.
+    const fits = (t0, t1, want) => Math.abs(s * s * Math.pow(10, t0.dec - t1.dec) / want - 1) < 0.1;
+    const t1 = fits(b, q, pool.basePriceInQuote) ? q : fits(q, b, 1 / pool.basePriceInQuote) ? b : null;
+    if (!t1) return null;
+    const usd = 2 * L * s / Math.pow(10, t1.dec) * t1.usd;
+    return { usd, ratio: pool.tvlUsd > 0 ? usd / pool.tvlUsd : null };
+  }
+
+  /** depth(), or null if it fails or takes longer than a reader should wait for it. */
+  function tryDepth(pool, ms = 8000) {
+    return Promise.race([depth(pool).catch(() => null), new Promise((r) => setTimeout(() => r(null), ms))]);
+  }
+
+  /**
+   * One chain's concentrated positions, named and priced.
+   * Whatever was read survives a later step failing: an unpriced position is still a position.
+   */
+  async function readChain(chain, owner) {
+    const errors = [];
+    let all = [];
+    try { all = await scanConcentrated(chain, owner, null, errors); }
+    catch (e) { errors.push(e.message || String(e)); }
+    const live = all.filter((p) => p.kind === 'concentrated');
+    try { await enrich(chain, live, errors); }
+    catch (e) { errors.push('Values could not be read: ' + (e.message || e)); }
+    if (live.length) await nameTokens(chain, live).catch(() => {});
+    return { chain, positions: live, truncated: all.filter((p) => p.kind === 'truncated'), errors };
+  }
+
+  /** Every chain at once. They are different servers, so none of them waits for another. */
+  async function scanAll(owner, onProgress) {
+    let done = 0;
+    const list = Object.keys(RPC);
+    const per = await Promise.all(list.map(async (c) => {
+      const r = await readChain(c, owner);
+      if (onProgress) onProgress('Read ' + (++done) + ' of ' + list.length + ' chains…');
+      return r;
+    }));
+    return {
+      at: Date.now(),
+      positions: per.flatMap((r) => r.positions),
+      truncated: per.flatMap((r) => r.truncated),
+      errors: per.flatMap((r) => r.errors.map((message) => ({ chain: r.chain, message })))
+    };
+  }
+
+  async function nameTokens(chain, live) {
+    const syms = await resolveSymbols(chain, live.flatMap((p) => [p.token0, p.token1]));
+    for (const p of live) {
+      p.symbol0 = syms[p.token0.toLowerCase()];
+      p.symbol1 = syms[p.token1.toLowerCase()];
+      p.pair = p.symbol0 + ' / ' + p.symbol1;
+    }
   }
 
   /* ----------------------------------------------- constant-product balances - */
@@ -307,6 +601,15 @@ LP.positions = (function () {
       found.push({ kind: 'lp-token', chain, pool: p.address, symbol: p.name,
                    balance: bal.toString(), tvlUsd: p.tvlUsd });
     });
+
+    // Your share of the supply is your share of the pool.
+    if (found.length) {
+      const supply = await batchCall(chain, found.map((p) => ({ to: p.pool, data: SEL.totalSupply })));
+      found.forEach((p, i) => {
+        const total = supply[i] ? Number(toBig(word(supply[i], 0))) : 0;
+        p.valueUsd = total > 0 ? (Number(p.balance) / total) * p.tvlUsd : null;
+      });
+    }
     return { found, checked: candidates.length };
   }
 
@@ -373,14 +676,12 @@ LP.positions = (function () {
 
   function hexToUtf8(h) {
     if (!h) return null;
-    let s = '';
-    for (let i = 0; i + 1 < h.length; i += 2) {
-      const c = parseInt(h.slice(i, i + 2), 16);
-      if (c === 0) continue;
-      if (c < 32 || c > 126) return null;      // not a printable ticker; treat as undecodable
-      s += String.fromCharCode(c);
-    }
-    return s.trim() || null;
+    // Plenty of BSC tokens are named in Chinese, so this is UTF-8 and not ASCII. Invisible and
+    // direction-changing characters are refused, since their only use in a ticker is disguise.
+    let s;
+    try { s = decodeURIComponent(h.replace(/00/g, (m, i) => (i % 2 ? m : '')).replace(/(..)/g, '%$1')); }
+    catch (e) { return null; }
+    return /[\p{C}\uFFFD]/u.test(s) ? null : s.trim() || null;
   }
 
   /* -------------------------------------------------------------------- scan */
@@ -407,13 +708,7 @@ LP.positions = (function () {
     if (live.length) {
       try {
         if (onProgress) onProgress('Naming tokens…');
-        const syms = await resolveSymbols(chain,
-          live.flatMap((p) => [p.token0, p.token1]));
-        for (const p of live) {
-          p.symbol0 = syms[p.token0.toLowerCase()];
-          p.symbol1 = syms[p.token1.toLowerCase()];
-          p.pair = p.symbol0 + ' / ' + p.symbol1;
-        }
+        await nameTokens(chain, live);
       } catch (e) { /* unnamed positions are still worth showing */ }
     }
 
@@ -429,6 +724,6 @@ LP.positions = (function () {
 
   const chains = () => Object.keys(RPC);
 
-  return { scan, scanConcentrated, scanLpTokens, candidatePools, resolveSymbols, decodeSymbol, chains, RPC, MANAGERS,
+  return { scan, scanAll, depth, tryDepth, STATE_VIEW, readChain, enrich, holdings, dollarPrices, holders, FARMS, scanConcentrated, scanLpTokens, candidatePools, resolveSymbols, decodeSymbol, chains, RPC, MANAGERS,
            MAX_NFTS, MAX_POOLS, _enc: { padAddr, padNum, word, toInt24, toBig } };
 })();

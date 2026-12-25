@@ -395,14 +395,19 @@ LP.screener = (function () {
     if (!e || e.netApr === null) {
       return '<span class="muted" title="No price history for at least one side of this pair.">—</span>';
     }
+    // An average over a concentrated pool counts deposits that carry several times the bleed of a
+    // full-range one. How many times is on chain, one pool at a time, so here it is an upper limit.
+    const upper = LP.fees.resolve({ dexId: p.project, name: p.symbol }).type === 'cl';
     const cls = e.verdict === 'good' ? 'up' : (e.verdict === 'bad' ? 'down' : '');
     const tip = e.symbols.join('/') + ' has run at ' + U().pct(e.sigma * 100, 0) +
       ' annualised over ' + e.days + ' days, which costs about ' + U().pct(e.lvrApr, 2) +
-      ' a year in arbitrage. This pool earns ' + U().pct(e.feeApr, 2) + ' in swap fees.';
+      ' a year in arbitrage. This pool earns ' + U().pct(e.feeApr, 2) + ' in swap fees.' +
+      (upper ? ' It is a concentrated pool, so its deposits bleed more than this and the real margin is ' +
+        'smaller. Open it in the analyser for the measured figure.' : '');
     const ratio = e.negligible
       ? '<div class="sc-sub muted">bleed negligible</div>'
       : (e.ratio === null ? ''
-         : '<div class="sc-sub">' + U().ratio(e.ratio, 2) + '× its bleed</div>');
+         : '<div class="sc-sub">' + (upper ? 'at most ' : '') + U().ratio(e.ratio, 2) + '× its bleed</div>');
     return '<span class="' + cls + '" title="' + esc(tip) + '">' +
       (e.netApr >= 0 ? '+' : '') + U().pct(e.netApr, 1) + '</span>' + ratio;
   }

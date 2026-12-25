@@ -306,6 +306,19 @@ LP.handbook = (function () {
       nav: 'The range',
       title: 'The range, for concentrated pools',
       body: `
+        <h3>Who you share the fees with</h3>
+        <p>Fees are split by liquidity <em>at the current price</em>, not by money in the pool. In a
+        concentrated pool most deposits are packed around the price, so they take most of the fees.
+        On five large pools we measured, the liquidity at the price was 2 to 15 times what the pool's
+        total value suggests, and a deposit spread over every price earned that many times less than
+        volume divided by TVL implies.</p>
+        <p>The analyser reads this from the pool contract and shows it as <strong>Competition at this
+        price</strong>. It works for Uniswap v3 and v4, their forks, and Algebra pools on Ethereum,
+        Base, BSC, Arbitrum, OP Mainnet and Polygon. Anywhere else the fee figures are marked as an
+        upper limit and the pool gets no overall grade.</p>
+        <p>One limit remains: it is today's figure, applied to past days as well, and it changes as
+        others move their ranges.</p>
+
         <p>For a concentrated-liquidity pool the analysis adds the question that decides
         everything: does the price stay inside your range.</p>
 
@@ -614,30 +627,41 @@ LP.handbook = (function () {
     },
 
     scan: {
-      nav: 'Positions at an address',
-      title: 'Positions at any address',
+      nav: 'Pools in your wallet',
+      title: 'Pools in your wallet',
       body: `
-        <p>Paste any address — yours or anyone's — and the tool reads its liquidity positions
-        straight from the chain. A wallet connection is offered purely as a convenience for
-        filling in the box; it is never required, and pasting an address does exactly the same
-        job while also letting you look at addresses you do not own.</p>
+        <p>Connect a wallet on the <a href="book.html">Book page</a>, or paste any address, and the
+        tool finds its concentrated liquidity positions on six chains at once: Ethereum, Base, BSC,
+        Arbitrum, OP Mainnet and Polygon. For each one it shows what it is worth, whether the price
+        is still inside its range, and the fees waiting to be collected.</p>
+
+        <p>Press <strong>Analyse with my numbers</strong> and the analyser opens on that exact pool
+        with your size and range already filled in. Add the day you opened the position and it works
+        out whether you have beaten holding. That date is the one thing you have to supply, because
+        public nodes do not serve history that far back.</p>
 
         <div class="cal"><h4>What the wallet connection does</h4><p>It calls exactly one method,
         <code>eth_requestAccounts</code>, and reads the first account. No signature, no
         transaction, no chain switch. It never asks for a seed phrase or private key — nothing
         legitimate ever does.</p></div>
 
-        <h3>What it finds</h3>
-        <p>Concentrated positions are found precisely, by enumerating the position-manager NFTs
-        the address holds. LP tokens are found by sweeping the busiest pools on the chain and
-        checking balances, because no index exists of which pools an address holds.</p>
+        <h3>Where the numbers come from</h3>
+        <p>Positions, ranges, pool prices and uncollected fees are read from the contracts through
+        public nodes. The fee figure is what the contract says a collection would pay right now,
+        without collecting anything. Dollar prices come from DexScreener. If a token's quoted price
+        disagrees with the pool by more than double, the position is shown without a value.</p>
+
+        <h3>What is remembered</h3>
+        <p>The address and its last reading stay in this browser until you press Forget it. The
+        reading is used for a day. The public nodes see the address you look up; nobody else is
+        sent it.</p>
 
         <h3>What it cannot see</h3>
-        <p>Stated on the panel, every time, because an incomplete list you believe is worse than
-        no list: anything staked in a farm or gauge (the LP token is held by the gauge, not by
-        you), anything inside a vault or auto-compounder, positions on a DEX whose position
-        manager is not in the table, and LP tokens in pools outside the busiest few dozen on the
-        chain.</p>`
+        <p>Uniswap v4 positions, because that contract does not list what an address owns. Aerodrome
+        positions staked for rewards. Anything inside a vault or auto-compounder. Other DEXes.
+        PancakeSwap positions staked in its farms <em>are</em> found, though their CAKE rewards are
+        not counted. Simple LP tokens have a separate check, which only covers the busiest pools on
+        one chain at a time.</p>`
     },
 
     ask: {
@@ -881,8 +905,9 @@ LP.handbook = (function () {
             market is real; it cannot read a contract's intentions or spot a rug in advance.</li>
           <li><strong>What a price will do.</strong> Every forward-looking figure extrapolates
             recent volume, and recent volume does not repeat on request.</li>
-          <li><strong>Your staked or vaulted positions.</strong> If the LP token is held by a
-            gauge or a vault, it is not held by you, and the scanner cannot see it.</li>
+          <li><strong>Most staked or vaulted positions.</strong> If a gauge or a vault holds the
+            position, you do not, and the scanner cannot see it. PancakeSwap's farms are the
+            exception.</li>
           <li><strong>Weighted-pool IL precisely.</strong> 80/20 and similar pools have a
             different profile from the 50/50 maths used here; the tool says so where it
             applies.</li>

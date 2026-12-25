@@ -1,13 +1,13 @@
 /*
- * The address panel on the book page.
+ * The wallet panel: every pool position an address holds, on every chain, in dollars.
  *
- * Reads positions for any address. The paste field comes first and the connect button second,
- * deliberately: the feature needs an address, not a wallet, and pasting one lets you look at
- * addresses you do not own — which is most of the interesting ones.
+ * It needs an address, not a wallet. Connecting fills the address in; pasting one does the same
+ * job and works for addresses you do not own. Either way the address is remembered in this
+ * browser and read again on the next visit.
  *
  * What it finds and what it misses is stated on the panel rather than left to be discovered.
- * A position list that quietly omits your staked LP is worse than no list at all, because you
- * would believe it.
+ * A position list that quietly omits something is worse than no list, because you would believe
+ * it.
  */
 window.LP = window.LP || {};
 
@@ -19,157 +19,190 @@ LP.scanui = (function () {
     base: 'Base', bsc: 'BSC', eth: 'Ethereum',
     arbitrum: 'Arbitrum', optimism: 'OP Mainnet', polygon_pos: 'Polygon'
   };
+  const label = (c) => CHAIN_LABEL[c] || c;
 
   const local = {
-    chain: 'base',
-    state: 'idle',        // idle | scanning | done | error
+    state: 'idle',        // idle | scanning | done
     progress: '',
     result: null,
-    error: null
+    run: 0,               // so a slow scan of one address cannot overwrite a later one
+    sweep: { chain: 'base', state: 'idle', result: null, error: null }
   };
 
-  /*
-   * Links into the analyser.
-   *
-   * It deep-links on ?url= and parses GeckoTerminal URLs, which carry the chain. The first
-   * version of this pointed at ?pool=&chain=, parameters nothing reads, so every link landed on
-   * an empty analyser.
-   */
-  const poolLink = (chain, address) => 'index.html?url=' +
-    encodeURIComponent('https://www.geckoterminal.com/' + chain + '/pools/' + address);
-
-  /*
-   * A concentrated position carries its two tokens but not the pool address, which lives behind
-   * a CREATE2 hash this page cannot compute. The token link is honest about that: the analyser
-   * resolves a token to its deepest pool and offers a picker for the rest, so it lands you in
-   * the right place without claiming to be the exact position.
-   */
-  const tokenLink = (chain, token) => 'index.html?url=' +
-    encodeURIComponent('https://www.geckoterminal.com/' + chain + '/tokens/' + token);
+  const poolLink = (chain, address, id) => 'index.html?url=' +
+    encodeURIComponent('https://www.geckoterminal.com/' + chain + '/pools/' + address) +
+    (id ? '&pos=' + id : '');
 
   /* ------------------------------------------------------------------ render */
 
   function render() {
     const addr = LP.wallet.address();
     const w = LP.wallet.state();
+    const busy = local.state === 'scanning';
 
     return `<section class="card scan">
-      <h3>Positions at an address</h3>
-      <p class="muted">Reads liquidity positions straight from the chain. Works for any
-      address &mdash; yours or anyone's &mdash; and asks for nothing but the address itself.</p>
+      <h3>Pools in your wallet</h3>
+      <p class="muted">Finds your liquidity positions on ${LP.positions.chains().length} chains and
+      shows what each is worth, whether it is still earning, and the fees waiting for you.</p>
 
       <div class="scan-controls">
+        ${LP.wallet.available() ? `<button class="btn" id="scanConnect" type="button"
+          ${busy || w.connecting ? 'disabled' : ''}>Connect wallet</button>` : ''}
         <input id="scanAddr" type="text" spellcheck="false" autocomplete="off"
-          placeholder="0x… paste any address" value="${esc(addr || '')}"
-          aria-label="Address to look up">
-        <select id="scanChain" aria-label="Chain">
-          ${LP.positions.chains().map((c) =>
-            `<option value="${c}"${c === local.chain ? ' selected' : ''}>${esc(CHAIN_LABEL[c] || c)}</option>`).join('')}
-        </select>
-        <button class="btn" id="scanGo" type="button"
-          ${local.state === 'scanning' ? 'disabled' : ''}>
-          ${local.state === 'scanning' ? 'Reading…' : 'Find positions'}</button>
+          placeholder="${LP.wallet.available() ? 'or paste any address' : 'Paste any wallet address'}"
+          value="${esc(addr || '')}" aria-label="Wallet address">
+        <button class="btn secondary" id="scanGo" type="button" ${busy ? 'disabled' : ''}>
+          ${busy ? 'Reading…' : 'Show positions'}</button>
       </div>
+      <p class="fineprint">Reads the address only. It never asks for a signature or a transaction.
+        ${addr ? 'Remembered in this browser. <button class="linklike" id="scanForget" type="button">Forget it</button>' : ''}</p>
 
-      <div class="scan-connect">
-        ${LP.wallet.available()
-          ? `<button class="linklike" id="scanConnect" type="button">or connect a wallet to fill it in</button>
-             <span class="fineprint">Reads your address only. No signature, no transaction, ever.</span>`
-          : `<span class="fineprint">No wallet extension detected, which changes nothing here
-             &mdash; pasting an address does exactly the same job.</span>`}
-      </div>
-
-      ${w.error ? `<p class="scan-error">${esc(w.error)}</p>` : ''}
-      ${local.state === 'scanning' ? `<p class="muted scan-progress">${esc(local.progress || 'Reading the chain…')}</p>` : ''}
-      ${local.state === 'error' ? `<div class="callout warn"><strong>Could not read that address.</strong>
-        ${esc(local.error || '')}</div>` : ''}
-      ${local.state === 'done' ? renderResult() : ''}
+      ${w.error ? `<p class="scan-error" role="alert">${esc(w.error)}</p>` : ''}
+      ${busy ? `<p class="muted scan-progress" role="status">${esc(local.progress || 'Reading the chains…')}</p>` : ''}
+      ${local.state === 'done' ? renderResult(local.result) : ''}
+      ${addr && local.state === 'done' ? renderSweep() : ''}
     </section>`;
   }
 
-  function renderResult() {
-    const r = local.result;
+  const sum = (list, k) => list.reduce((a, p) => a + (p[k] || 0), 0);
+  const DUST = 1;       // dollars
+
+  function renderResult(r) {
     const u = U();
-    if (!r) return '';
-
-    const conc = r.positions.filter((p) => p.kind === 'concentrated');
-    const lp = r.positions.filter((p) => p.kind === 'lp-token');
-
-    if (!conc.length && !lp.length) {
-      return `<div class="callout">
-        <strong>Nothing found on ${esc(CHAIN_LABEL[r.chain] || r.chain)}.</strong>
-        That is not the same as "no positions" &mdash; see what this cannot see, below.
-      </div>${renderLimits(r)}`;
+    const problems = renderProblems(r);
+    if (!r.positions.length) {
+      return `${problems}<div class="callout"><strong>No open concentrated positions found.</strong>
+        That covers Uniswap v3, PancakeSwap v3 with its farms, and Aerodrome Slipstream. Anything
+        listed below under what this cannot see could still be there.</div>${renderLimits()}`;
     }
 
+    // Out of range first: that money is earning nothing.
+    const all = r.positions.slice().sort((a, b) =>
+      (a.inRange === false ? 0 : 1) - (b.inRange === false ? 0 : 1) || (b.valueUsd || 0) - (a.valueUsd || 0));
+    const dust = all.filter((p) => p.valueUsd !== null && p.valueUsd < DUST && !(p.feesUsd >= DUST));
+    const main = all.filter((p) => !dust.includes(p));
+    const out = all.filter((p) => p.inRange === false);
+    const unpriced = all.filter((p) => !(p.valueUsd >= 0)).length;
+
     return `
+      ${problems}
       <div class="metrics">
-        ${metric('Concentrated positions', u.int(conc.length),
-          conc.length ? 'open, with liquidity still in them' : 'none found')}
-        ${metric('LP token holdings', u.int(lp.length),
-          r.lpChecked + ' pools checked')}
-        ${metric('Chain', esc(CHAIN_LABEL[r.chain] || r.chain), 'scan one chain at a time')}
+        ${metric('In pools', u.usd(sum(all, 'valueUsd')), all.length + ' position' + (all.length === 1 ? '' : 's') +
+          (unpriced ? ', ' + unpriced + ' without a price' : ''))}
+        ${metric('Fees to collect', u.usd(sum(all, 'feesUsd')), 'not counting farm rewards')}
+        ${metric('Out of range', out.length + ' of ' + all.length,
+          out.length ? u.usd(sum(out, 'valueUsd')) + ' earning nothing' : 'everything is earning',
+          out.length ? 'weak' : 'good')}
       </div>
-
-      ${conc.length ? `
-      <h4>Concentrated positions</h4>
-      <div class="table-scroll"><table>
-        <thead><tr><th>Pair</th><th>DEX</th><th class="num">Fee</th><th class="num">Range (ticks)</th>
-          <th class="num">Liquidity</th><th>Fees owed</th><th></th></tr></thead>
-        <tbody>${conc.map((p) => `<tr>
-          <td><strong>${esc(p.pair || (p.symbol0 + ' / ' + p.symbol1))}</strong>
-            <div class="sc-sub">#${esc(p.tokenId)}</div></td>
-          <td>${esc(p.dex)}</td>
-          <td class="num">${u.pct(p.feeTier, 2)}</td>
-          <td class="num">${p.tickLower} … ${p.tickUpper}</td>
-          <td class="num">${esc(shortNum(p.liquidity))}</td>
-          <td>${p.owedFees ? '<span class="up">uncollected</span>' : '<span class="muted">none</span>'}</td>
-          <td><a href="${tokenLink(p.chain, p.token0)}">Find pool</a></td>
-        </tr>`).join('')}</tbody>
-      </table></div>` : ''}
-
-      ${lp.length ? `
-      <h4>LP token holdings</h4>
-      <div class="table-scroll"><table>
-        <thead><tr><th>Pool</th><th class="num">Balance</th><th class="num">Pool TVL</th><th></th></tr></thead>
-        <tbody>${lp.map((p) => `<tr>
-          <td><strong>${esc(p.symbol || p.pool)}</strong></td>
-          <td class="num">${esc(shortNum(p.balance))}</td>
-          <td class="num">${u.usd(p.tvlUsd)}</td>
-          <td><a href="${poolLink(p.chain, p.pool)}">Analyse</a></td>
-        </tr>`).join('')}</tbody>
-      </table></div>` : ''}
-
+      <div class="pf-list">${main.map(renderRow).join('')}</div>
+      ${dust.length ? `<details class="scan-dust"><summary>${dust.length} under ${u.usd(DUST)}</summary>
+        <div class="pf-list">${dust.map(renderRow).join('')}</div></details>` : ''}
       ${r.truncated.length ? `<div class="callout warn"><strong>Only the first
         ${LP.positions.MAX_NFTS} positions were read.</strong>
-        ${r.truncated.map((t) => esc(t.dex) + ' reports ' + U().int(t.total) +
-          ' positions at this address').join('; ')}. That is a protocol or a vault rather than
-        a wallet, and reading them all would take hundreds of calls.</div>` : ''}
+        ${r.truncated.map((t) => esc(t.dex) + ' on ' + esc(label(t.chain)) + ' reports ' + u.int(t.total)).join('; ')}.
+        That many usually means a protocol or a vault rather than a wallet.</div>` : ''}
+      ${renderLimits()}`;
+  }
 
-      ${r.errors.length ? `<p class="scan-error">${r.errors.map(esc).join(' · ')}</p>` : ''}
-      ${renderLimits(r)}`;
+  /** A chain that failed is not a chain with nothing on it. */
+  function renderProblems(r) {
+    if (!r.errors.length) return '';
+    const by = {};
+    r.errors.forEach((e) => { (by[e.chain] = by[e.chain] || []).push(e.message); });
+    return `<div class="callout warn" role="alert"><strong>This list may be incomplete.</strong>
+      ${Object.keys(by).map((c) => esc(label(c)) + ': ' + esc(by[c].join(' '))).join('<br>')}
+      <br>Wait a minute and press Show positions again.</div>`;
+  }
+
+  /*
+   * The chain orders a pair by address, which half the time quotes dollars in ether. Turn it
+   * round when that puts the dollar, or failing that the chain's own coin, second.
+   */
+  const rank = (s) => /^(USD|DAI|FDUSD|FRAX|EURC|crvUSD|GHO)|USD[TC0]?$/i.test(s || '') ? 2
+    : /^W(ETH|BNB|POL|MATIC)$/.test(s || '') ? 1 : 0;
+
+  function facing(p) {
+    if (rank(p.symbol0) <= rank(p.symbol1)) {
+      return { a: p.symbol0, b: p.symbol1, lo: p.lo, hi: p.hi, now: p.price };
+    }
+    return { a: p.symbol1, b: p.symbol0, lo: 1 / p.hi, hi: 1 / p.lo, now: 1 / p.price };
+  }
+
+  function renderRow(p) {
+    const u = U();
+    const f = facing(p);
+    const known = p.lo > 0;
+    const full = known && f.hi / f.lo > 1e6;
+    return `
+      <div class="pf-row ${p.inRange === false ? 'urgent' : ''}">
+        <div class="pf-main">
+          <div class="pf-name">
+            <strong>${esc(f.a || '')} / ${esc(f.b || '')}</strong>
+            <span class="pf-tags">
+              <span class="tag">${esc(label(p.chain))}</span>
+              <span class="tag">${esc(p.dex)}${p.feeTier === null ? '' : ' ' + u.pct(p.feeTier, 2)}</span>
+              ${p.staked ? '<span class="tag">in the farm</span>' : ''}
+              ${!known ? '' : p.inRange ? '<span class="pill good">earning</span>'
+                : '<span class="pill weak">out of range</span>'}
+            </span>
+          </div>
+          ${!known ? '<p class="muted">Its pool could not be read, so there is no value or range to show.</p>'
+            : (full ? '' : renderBar(f, p.inRange)) + `<div class="pf-numbers">
+            <span>${full ? 'covers the full range' : '<em>range</em> ' + u.price(f.lo) + ' to ' + u.price(f.hi)}</span>
+            <span><em>now</em> ${u.price(f.now)} ${esc(f.b || '')}</span>
+            ${p.feesUsd > 0 ? '<span><em>fees to collect</em> <b class="up">' + u.usd(p.feesUsd) + '</b></span>' : ''}
+          </div>`}
+        </div>
+        <div class="pf-net">
+          <span>${p.valueUsd >= 0 && p.valueUsd !== null ? u.usd(p.valueUsd) : 'No price'}</span>
+          ${p.pool ? `<a href="${poolLink(p.chain, p.pool, p.tokenId)}"
+            aria-label="Analyse ${esc(f.a || '')} / ${esc(f.b || '')} on ${esc(label(p.chain))}">Analyse with my numbers</a>` : ''}
+        </div>
+      </div>`;
+  }
+
+  /** Where the price sits in the range. The range is the middle half, so outside is visible. */
+  function renderBar(f, inRange) {
+    const t = Math.log(f.now / f.lo) / Math.log(f.hi / f.lo);
+    const x = Math.max(1, Math.min(99, 25 + t * 50));
+    return `<div class="rng" aria-hidden="true"><i></i><b class="${inRange ? '' : 'out'}" style="left:${x.toFixed(1)}%"></b></div>`;
+  }
+
+  function renderSweep() {
+    const s = local.sweep, u = U(), r = s.result;
+    return `<details class="scan-sweep" ${s.state === 'idle' ? '' : 'open'}>
+      <summary>Also look for simple LP tokens (Uniswap v2 style)</summary>
+      <p class="muted">There is no list of which of these an address holds, so this checks the
+        busiest pools on one chain, one by one.</p>
+      <div class="scan-controls">
+        <select id="sweepChain" aria-label="Chain">${LP.positions.chains().map((c) =>
+          `<option value="${c}"${c === s.chain ? ' selected' : ''}>${esc(label(c))}</option>`).join('')}</select>
+        <button class="btn secondary" id="sweepGo" type="button" ${s.state === 'busy' ? 'disabled' : ''}>
+          ${s.state === 'busy' ? 'Checking…' : 'Check this chain'}</button>
+      </div>
+      ${s.error ? `<p class="scan-error" role="alert">${esc(s.error)}</p>` : ''}
+      ${s.state === 'done' && r ? (r.found.length
+        ? `<div class="pf-list">${r.found.map((p) => `<div class="pf-row"><div class="pf-main">
+            <div class="pf-name"><strong>${esc(p.symbol || p.pool)}</strong>
+            <span class="pf-tags"><span class="tag">${esc(label(p.chain))}</span></span></div></div>
+            <div class="pf-net"><span>${p.valueUsd === null ? 'No price' : u.usd(p.valueUsd)}</span>
+            <a href="${poolLink(p.chain, p.pool)}">Analyse</a></div></div>`).join('')}</div>`
+        : `<p class="muted">None in the ${r.checked} pools checked on ${esc(label(s.chain))}.</p>`) : ''}
+    </details>`;
   }
 
   /** Said plainly, because an incomplete list you believe is worse than no list. */
-  function renderLimits(r) {
-    return `<p class="fineprint"><strong>What this cannot see.</strong> Anything staked in a
-      farm or gauge, because the LP token is then held by the gauge and not by you. Anything
-      inside a vault or auto-compounder. Positions on a DEX whose position manager is not in the
-      table this reads. And LP tokens in pools outside the ${r.lpChecked} busiest on the chain,
-      since there is no index of which pools an address holds &mdash; they have to be checked
-      one by one. Concentrated positions are found precisely; everything else is a sweep.</p>`;
+  function renderLimits() {
+    return `<p class="fineprint"><strong>What this cannot see.</strong> Uniswap v4, whose contract
+      does not list what an address owns. Aerodrome positions staked for rewards. Anything inside a
+      vault or auto-compounder. Any DEX other than Uniswap v3, PancakeSwap v3 and Aerodrome
+      Slipstream. Balances come from public nodes, which see the address; prices come from
+      DexScreener, which sees only the tokens.</p>`;
   }
 
-  function shortNum(s) {
-    const n = Number(s);
-    if (!isFinite(n)) return String(s).slice(0, 10) + '…';
-    if (n >= 1e15) return (n / 1e18).toFixed(4);
-    return U().int(Math.round(n));
-  }
-
-  function metric(label, value, sub) {
-    return `<div class="metric">
-      <span class="m-label">${label}</span>
+  function metric(name, value, sub, cls) {
+    return `<div class="metric ${cls || ''}">
+      <span class="m-label">${name}</span>
       <span class="m-value">${value}</span>
       ${sub ? '<span class="m-sub">' + sub + '</span>' : ''}
     </div>`;
@@ -181,53 +214,86 @@ LP.scanui = (function () {
 
   async function go() {
     const field = document.getElementById('scanAddr');
-    const typed = field ? field.value : '';
-    const addr = LP.wallet.isAddress(typed) ? LP.wallet.setAddress(typed) : LP.wallet.address();
+    const typed = field ? field.value.trim() : '';
+    const addr = typed ? LP.wallet.setAddress(typed) : LP.wallet.address();
     if (!addr) { onChange(); return; }
 
+    const run = ++local.run;
     local.state = 'scanning';
     local.progress = '';
-    local.error = null;
+    local.sweep = { chain: local.sweep.chain, state: 'idle', result: null, error: null };
     onChange();
 
-    try {
-      local.result = await LP.positions.scan(local.chain, addr, (m) => {
-        local.progress = m;
-        const el = document.querySelector('.scan-progress');
-        if (el) el.textContent = m;        // update in place; a full redraw would steal focus
-      });
-      local.state = 'done';
-    } catch (e) {
-      local.error = e.message || String(e);
-      local.state = 'error';
-    }
+    const result = await LP.positions.scanAll(addr, (m) => {
+      if (run !== local.run) return;
+      local.progress = m;
+      const el = document.querySelector('.scan-progress');
+      if (el) el.textContent = m;        // update in place; a full redraw would steal focus
+    });
+    if (run !== local.run) return;
+    local.result = result;
+    local.state = 'done';
+    LP.wallet.rememberPositions(result);
+    onChange();
+  }
+
+  async function sweep() {
+    const s = local.sweep, run = local.run;
+    Object.assign(s, { state: 'busy', error: null, result: null });
+    onChange();
+    const errors = [];
+    try { s.result = await LP.positions.scanLpTokens(s.chain, LP.wallet.address(), null, errors); }
+    catch (e) { errors.push(e.message || String(e)); }
+    if (run !== local.run) return;
+    s.error = errors.join(' ') || null;
+    s.state = 'done';
     onChange();
   }
 
   function mount(rerender) {
-    onChange = rerender || (() => {});
+    /*
+     * Redrawing replaces the control that was just used, which drops a keyboard user back at the
+     * top of the page. Its replacement takes the focus back, once it is no longer disabled.
+     */
+    let held = null;
+    onChange = () => {
+      const now = document.activeElement;
+      if (now && now.id && now.closest('.scan')) held = now.id;
+      else if (now && now !== document.body) held = null;      // they moved on: leave them there
+      if (rerender) rerender();
+      const el = held && document.getElementById(held);
+      if (el && !el.disabled) { el.focus({ preventScroll: true }); held = null; }
+    };
     document.addEventListener('click', async (ev) => {
-      if (ev.target.id === 'scanGo') { await go(); return; }
-      if (ev.target.id === 'scanConnect') {
-        await LP.wallet.connect();
-        const f = document.getElementById('scanAddr');
-        if (f && LP.wallet.address()) f.value = LP.wallet.address();
+      const id = ev.target.id;
+      if (id === 'scanGo') await go();
+      if (id === 'sweepGo') await sweep();
+      if (id === 'scanForget') {
+        LP.wallet.forget();
+        local.run++;
+        local.state = 'idle';
+        local.result = null;
         onChange();
-        if (LP.wallet.address()) await go();
+      }
+      if (id === 'scanConnect') {
+        const a = await LP.wallet.connect();
+        const f = document.getElementById('scanAddr');
+        if (a && f) f.value = a;
+        if (a) await go(); else onChange();
       }
     });
     document.addEventListener('change', (ev) => {
-      if (ev.target.id === 'scanChain') {
-        local.chain = ev.target.value;
-        // A result from another chain would be misread as this one's.
-        if (local.state === 'done') { local.state = 'idle'; local.result = null; }
+      if (ev.target.id === 'sweepChain') {
+        Object.assign(local.sweep, { chain: ev.target.value, state: 'open', result: null, error: null });
         onChange();
       }
     });
     document.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter' && ev.target.id === 'scanAddr') { ev.preventDefault(); go(); }
     });
+    // Someone who has been here before should not have to ask twice.
+    if (LP.wallet.restore()) go();
   }
 
-  return { render, mount, go, state: () => local };
+  return { render, mount, go, facing, state: () => local };
 })();

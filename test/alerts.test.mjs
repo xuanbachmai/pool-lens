@@ -55,6 +55,7 @@ function pool(over = {}) {
     name: 'WETH / USDC',
     price: 2400,
     tvl: 50_000_000,
+    depthUsd: 50_000_000,
     volume24h: 15_000_000,
     feePct: 0.05,
     dexId: 'uniswap_v3',
@@ -158,6 +159,18 @@ suite('alerts — and stays quiet when they comfortably do');
   check('no problem is reported', r.problem === null);
   check('but the figures are still computed, so the run can log them', r.detail !== null);
   check('and they say it clears', r.detail.ratio > 2, String(r.detail.ratio));
+}
+
+suite('alerts — a concentrated pool is measured by its depth, not its TVL');
+{
+  const ctx = context(loud(0.04));
+  const busy = { volume24h: 200_000_000 };
+  const even = evaluateBleed(position(), pool(busy), ctx);
+  const deep = evaluateBleed(position(), pool({ ...busy, depthUsd: 500_000_000 }), ctx);
+  near('ten times the depth is a tenth of the fees', deep.detail.feeApr * 10, even.detail.feeApr, 1e-9);
+  check('which can be the difference between clearing it and not', even.fired.length === 0 && deep.detail.ratio < even.detail.ratio);
+  const blind = evaluateBleed(position(), pool({ ...busy, depthUsd: null }), ctx);
+  check('unread depth is reported, not guessed', blind.fired.length === 0 && /could not be read/.test(blind.problem || ''));
 }
 
 suite('alerts — the warn band is distinct from the bad band');

@@ -28,7 +28,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
  * order the pages load them in, which is the order that is known to work.
  */
 export const DEFAULT_MODULES = [
-  'util', 'parse', 'fees', 'backtest', 'swap', 'analyze', 'model', 'lvr', 'vol', 'llama'
+  'util', 'parse', 'fees', 'backtest', 'swap', 'analyze', 'model', 'lvr', 'vol', 'llama', 'positions'
 ];
 
 /**

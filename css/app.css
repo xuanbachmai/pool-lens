@@ -1237,6 +1237,20 @@ body.has-result .hero-search { margin-bottom: var(--s-6); }
 .scan-progress { margin-top: 14px; }
 .scan-error { color: var(--bad); font-size: var(--t-xs); margin-top: 12px; }
 
+.scan .pf-net a { display: inline-flex; align-items: center; min-height: 32px; }
+.scan details { margin-top: var(--s-5); }
+.scan summary { cursor: pointer; min-height: 32px; font-size: var(--t-sm); color: var(--accent); }
+.hero-wallet { margin: var(--s-2) 0 0; font-size: var(--t-sm); color: var(--muted); }
+.hero-wallet .linklike { min-height: 32px; }
+body.has-result .hero-wallet { display: none; }
+
+/* Your range is the middle half of the track, so a price outside it has somewhere to be. */
+.rng { position: relative; height: 6px; margin: var(--s-3) 0 0; border-radius: var(--r-pill); background: var(--line); max-width: 420px; }
+.rng i { position: absolute; inset: 0 25%; border-radius: var(--r-pill); background: var(--good); }
+.rng b { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;
+  background: var(--text); border: 2px solid var(--card); }
+.rng b.out { background: var(--bad); }
+
 @media (max-width: 560px) {
   .scan-controls { flex-direction: column; }
   .scan-controls input { min-width: 0; }

@@ -153,8 +153,9 @@ LP.ui = (function () {
 
       setBusy(true, 'Fetching history…');
       state.histError = null;
-      const [cross, hist] = await Promise.all([
+      const [cross, depth, hist] = await Promise.all([
         LP.api.crossCheck(state.pool),
+        LP.fees.resolve(state.pool).type === 'cl' ? LP.positions.tryDepth(state.pool) : null,
         // A failed history fetch degrades the analysis rather than killing it, but the reason
         // has to reach the user — otherwise the range panels just say "no history" and lie by
         // omission about why.
@@ -165,6 +166,7 @@ LP.ui = (function () {
       ]);
       if (stale()) return;
       state.cross = cross;
+      state.depth = depth;
       state.hist = hist || [];
       if (!state.hist.length && !state.histError) {
         state.histError = 'The data source has no daily price history for this pool yet. That is ' +
@@ -186,6 +188,21 @@ LP.ui = (function () {
       const suggestion = LP.backtest.suggestRange(
         state.hist.slice(-state.assumptions.holdDays), 0.9);
       if (suggestion) state.assumptions.rangePct = U.clamp(suggestion.widthPct, 2, 95);
+
+      // If the reader's wallet holds this pool, their size and range replace the defaults. The
+      // size they had goes back when they move to a pool they do not hold.
+      if (state.fromWallet && state.assumptions.positionUsd === state.fromWallet.set) {
+        state.assumptions.positionUsd = state.fromWallet.before;
+      }
+      state.fromWallet = null;
+      const mine = LP.wallet.heldIn(state.pool)[0];
+      if (mine) {
+        if (mine.valueUsd >= 1) {
+          state.fromWallet = { before: state.assumptions.positionUsd, set: Math.round(mine.valueUsd) };
+          state.assumptions.positionUsd = state.fromWallet.set;
+        }
+        if (mine.rangePct) state.assumptions.rangePct = U.clamp(mine.rangePct, 0.5, 95);
+      }
 
       const notes = [];
       if (state.matchedBy === 'token') {
@@ -274,6 +291,7 @@ LP.ui = (function () {
       pool: state.pool,
       cross: state.cross,
       hist: state.hist,
+      depth: state.depth,
       feeInfo: currentFeeInfo(),
       assumptions: state.assumptions
     });
@@ -557,15 +575,18 @@ LP.ui = (function () {
             r.volumeTrend.state === 'collapsing' || r.volumeTrend.state === 'draining'
               ? 'weak' : r.volumeTrend.state === 'growing' ? 'good' : '') : ''}
         ${metric('V/R ratio 24h', U.ratio(r.vr.h24), 'benchmark 0.25 · 3-day: ' + U.ratio(r.vr.d3), vrCls)}
-        ${metric('Fee APR (swap fees only)', r.fees.aprFullRange === null ? '—' : U.pct(r.fees.aprFullRange, 1),
-            'at ' + U.pct(r.fees.feePct, 2) + ' fee, LP keeps ' + U.pct(r.fees.lpShare * 100, 0))}
+        ${r.fees.measured ? metric('Competition at this price', U.ratio(r.fees.crowd, 1) + '&times;',
+            U.usd(p.tvlUsd) + ' packed near the price is as deep as ' + U.usd(r.fees.sharedWith) + ' spread out') : ''}
+        ${metric(r.isCl ? 'Fee APR, full range' : 'Fee APR (swap fees only)',
+            r.fees.aprFullRange === null ? '—' : (r.fees.upperLimit ? 'at most ' : '') + U.pct(r.fees.aprFullRange, 1),
+            (r.fees.measured ? 'the average deposit gets ' + U.pct(r.fees.aprAverage, 1) + ', ' : '') + 'at ' + U.pct(r.fees.feePct, 2) + ' fee, LP keeps ' + U.pct(r.fees.lpShare * 100, 0))}
         ${metric('Realised volatility', s && s.volAnnual !== null ? U.pct(s.volAnnual * 100, 0) + ' ann.' : '—',
             s ? 'over ' + Math.round(s.days) + ' days of daily bars' : 'no history')}
         ${metric('Chop vs trend', s ? U.pct(s.chop * 100, 0) + ' chop' : '—',
             s ? (s.chop > 0.7 ? 'choppy — good for LPs' : s.chop > 0.45 ? 'mixed' : 'trending — bad for LPs') : '')}
         ${metric('Pair regime', esc(r.regime.label), esc(r.regime.note || ''))}
         ${metric('Fees paid by traders / day', U.usd(r.fees.poolPerDay),
-            'your share on ' + U.usd(r.assumptions.positionUsd) + ': ' + U.usd(r.fees.onPositionPerDay) + '/day')}
+            'your share on ' + U.usd(r.assumptions.positionUsd) + (r.isCl ? ' over the full range: ' : ': ') + U.usd(r.fees.onPositionPerDay) + '/day')}
       </div>
     </section>`;
   }
@@ -686,7 +707,7 @@ LP.ui = (function () {
     const sweep = bars.length
       ? LP.backtest.sweep(bars, {
           lpFeeFrac: (r.fees.feePct / 100) * r.fees.lpShare,
-          tvl: r.pool.tvlUsd
+          tvl: r.fees.sharedWith || r.pool.tvlUsd
         })
       : [];
 
@@ -894,7 +915,8 @@ LP.ui = (function () {
       <p class="fineprint">Fee APR uses each pool's own fee tier and this tool's LP-share assumption for
       that DEX${anyAssumed ? ', except where marked <em>*</em> — those pools don\'t publish a fee, so a ' +
       'DEX default was assumed and the APR could be off by several times' : ''}. Compare on V/R first:
-      it is the part that isn't assumed.</p>
+      it is the part that isn't assumed. These are averages over each pool; a deposit spread over the
+      full range of a concentrated pool gets less.</p>
     </section>`;
   }
 
@@ -906,6 +928,8 @@ LP.ui = (function () {
       <ul>
         <li>Pool state, fee tier and daily price history: GeckoTerminal (CoinGecko on-chain), pool
           <code>${esc(r.pool.address)}</code> on <code>${esc(r.pool.network)}</code>.</li>
+        ${r.fees.measured ? '<li>Liquidity at the current price: read from the pool contract through a public node. ' +
+          'Past fees use today\'s figure for every day.</li>' : ''}
         <li>Cross-check of liquidity and volume: ${r.cross ? 'DexScreener (TVL ' + U.usd(r.cross.tvlUsd) +
           ', 24h volume ' + U.usd(r.cross.volume24h) + ')' : 'not available for this pool'}.</li>
         <li>Price history: ${state.hist.length} daily bars, base priced in the quote token.
@@ -983,6 +1007,12 @@ LP.ui = (function () {
   }
 
   function init() {
+    // Connect here, inside the click, then show the list on the page that has room for it.
+    const mine = document.getElementById('heroWallet');
+    if (mine) mine.addEventListener('click', async () => {
+      if (LP.wallet.available()) await LP.wallet.connect();
+      location.href = 'book.html';
+    });
     /*
      * The input now sits in a form so a phone keyboard shows "go" and Enter behaves as people
      * expect. A form submits and reloads unless stopped, so the submit handler is the one that

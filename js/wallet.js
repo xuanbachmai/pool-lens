@@ -26,6 +26,65 @@ LP.wallet = (function () {
     error: null
   };
 
+  /*
+   * The address and what it held are kept in this browser, so the analyser can fill itself in
+   * and a return visit does not start from an empty box. Neither is uploaded. forget() removes
+   * both. Storage throws when it is blocked, and then nothing is remembered.
+   */
+  const KEY = 'poollens.wallet.v1';
+  const FRESH_MS = 24 * 3600 * 1000;    // older than this, a dollar value is history
+
+  function stored() {
+    try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; }
+  }
+  function store(o) {
+    try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* see above */ }
+  }
+
+  function restore() {
+    const s = stored();
+    if (!state.address && isAddress(s.address)) { state.address = s.address; state.source = 'remembered'; }
+    return state.address;
+  }
+
+  // Which position a link from the wallet list was about, when a pool holds more than one.
+  const picked = typeof location === 'undefined' ? null
+    : (/[?&]pos=(\d+)/.exec(location.search) || [])[1] || null;
+
+  function rememberPositions(scan) {
+    if (!state.address) return;
+    store({ address: state.address, at: scan.at, positions: scan.positions
+      .filter((p) => p.pool && p.lo > 0)
+      .map((p) => ({ chain: p.chain, pool: p.pool.toLowerCase(), token0: p.token0, token1: p.token1,
+        lo: p.lo, hi: p.hi, inRange: p.inRange, valueUsd: p.valueUsd, feesUsd: p.feesUsd,
+        staked: p.staked, dex: p.dex, tokenId: p.tokenId })) });
+  }
+
+  /**
+   * What the remembered address holds in this pool, the one asked for and then the largest, with the range turned round to
+   * match the pool. The chain orders a pair by address and the price source orders it by meaning,
+   * so half the time one is the reciprocal of the other.
+   */
+  function heldIn(pool) {
+    const s = stored();
+    if (!s.positions || !(Date.now() - s.at < FRESH_MS)) return [];
+    const base = String(pool.baseTokenId || '').split('_').pop().toLowerCase();
+    return s.positions
+      .filter((p) => p.chain === pool.network && p.pool === String(pool.address).toLowerCase())
+      .map((p) => {
+        const same = base === p.token0.toLowerCase();
+        if (!same && base !== p.token1.toLowerCase()) return null;
+        const lo = same ? p.lo : 1 / p.hi, hi = same ? p.hi : 1 / p.lo;
+        const k = hi / lo;
+        return Object.assign({}, p, { lo, hi, owner: s.address, at: s.at,
+          fullRange: k > 1e6,
+          // The symmetric width with the same proportions, for panels that think in ±%.
+          rangePct: k > 1e6 ? null : ((k - 1) / (k + 1)) * 100 });
+      })
+      .filter(Boolean)
+      .sort((a, b) => (b.tokenId === picked) - (a.tokenId === picked) || (b.valueUsd || 0) - (a.valueUsd || 0));
+  }
+
   const isAddress = (a) => /^0x[0-9a-fA-F]{40}$/.test(String(a || '').trim());
   const short = (a) => a ? a.slice(0, 6) + '…' + a.slice(-4) : '';
 
@@ -53,6 +112,7 @@ LP.wallet = (function () {
       if (!isAddress(a)) throw new Error('The wallet did not return an address.');
       state.address = a.toLowerCase();
       state.source = 'wallet';
+      store({ address: state.address });
       return state.address;
     } catch (e) {
       // 4001 is the standard "user rejected" code; it is a choice, not a failure.
@@ -75,16 +135,19 @@ LP.wallet = (function () {
     state.address = v.toLowerCase();
     state.source = 'typed';
     state.error = null;
+    if (stored().address !== state.address) store({ address: state.address });
     return state.address;
   }
 
-  function clear() {
+  /** Drop the address and everything remembered about it. */
+  function forget() {
+    try { localStorage.removeItem(KEY); } catch (e) { /* nothing was stored */ }
     state.address = null;
     state.source = null;
     state.error = null;
   }
 
-  return { connect, setAddress, clear, available, isAddress, short,
+  return { connect, setAddress, forget, restore, rememberPositions, heldIn, available, isAddress, short,
            address: () => state.address, source: () => state.source,
            error: () => state.error, state: () => state };
 })();

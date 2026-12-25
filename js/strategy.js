@@ -155,7 +155,7 @@ LP.strategy = (function () {
     if (r.isCl && r.range && r.range.bars && r.range.bars.length > 5) {
       const sweep = LP.backtest.sweep(r.range.bars, {
         lpFeeFrac: (r.fees.feePct / 100) * r.fees.lpShare,
-        tvl: r.pool.tvlUsd
+        tvl: r.fees.sharedWith || r.pool.tvlUsd
       });
       if (sweep.length) {
         const best = sweep.reduce((a, b) => (b.netVsHodlPct > a.netVsHodlPct ? b : a));

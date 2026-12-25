@@ -21,7 +21,8 @@ LP.backtest = (function () {
 
   /**
    * @param bars  oldest-first [{t,o,h,l,c,v}] with prices in quote-token terms
-   * @param opts  {pa, pb, P0, lpFeeFrac, tvl, efficiency}
+   * @param opts  {pa, pb, P0, lpFeeFrac, tvl, efficiency, fixed}
+   *              fixed: replay pa..pb as given, for a range that already exists
    */
   function run(bars, opts) {
     if (!bars || bars.length < 5) return null;
@@ -30,11 +31,12 @@ LP.backtest = (function () {
     // Re-centre the same relative width on the price at the start of the window.
     const entry = bars[0].c;
     const w = widthPct / 100;
-    const pa = entry * (1 - w);
-    const pb = entry * (1 + w);
+    const pa = opts.fixed ? opts.pa : entry * (1 - w);
+    const pb = opts.fixed ? opts.pb : entry * (1 + w);
     if (!(pa > 0 && pb > pa)) return null;
 
-    const eff = LP.analyze.capitalEfficiency(entry, pa, pb) || 1;
+    // A range opened to one side of the price has no concentration there; take it at the edge.
+    const eff = LP.analyze.capitalEfficiency(Math.min(Math.max(entry, pa), pb), pa, pb) || 1;
     const lpFeeFrac = opts.lpFeeFrac;
     const tvl = opts.tvl;
 

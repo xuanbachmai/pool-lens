@@ -49,7 +49,7 @@ LP.model = (function () {
 
   /**
    * @param p {V,R,f,s,T,Q,w,r,isCl,bars}
-   *   V daily volume USD, R pool reserves USD, f fee fraction, s LP share of the fee,
+   *   V daily volume USD, R liquidity the fees are shared with (USD, full-range equivalent), f fee fraction, s LP share of the fee,
    *   T hold days, Q position USD, w range half-width (null = full range),
    *   r price ratio at the end of the hold.
    */
@@ -101,7 +101,9 @@ LP.model = (function () {
   ];
 
   function driversFor(p) {
-    return DRIVERS.filter((d) => !d.clOnly || (p.isCl && p.w));
+    return DRIVERS.filter((d) => !d.clOnly || (p.isCl && p.w))
+      .map((d) => d.key === 'R' && p.isCl ? Object.assign({}, d, { label: 'Liquidity at this price',
+        hint: 'What you split the fees with, as if it were spread over every price.' }) : d);
   }
 
   function withDriver(p, key, value) {
@@ -246,7 +248,8 @@ LP.model = (function () {
 
     return {
       V: o.V !== undefined ? o.V : V,
-      R: o.R !== undefined ? o.R : (pool.tvlUsd || 0),
+      // Depth at the price in a concentrated pool, reserves in any other. See LP.positions.depth.
+      R: o.R !== undefined ? o.R : (fees.sharedWith || pool.tvlUsd || 0),
       f: o.f !== undefined ? o.f : (fees.feePct || 0) / 100,
       s: o.s !== undefined ? o.s : (fees.lpShare === undefined ? 1 : fees.lpShare),
       T: o.T !== undefined ? o.T : holdDays,
