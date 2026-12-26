@@ -47,6 +47,7 @@ LP.parse = (function () {
    */
   const HOST_CHAINS = [
     [/aerodrome\.finance$/i, 'base'],
+    [/(^|\.)aero\.xyz$/i, 'base'],
     [/velodrome\.finance$/i, 'optimism'],
     [/(^|\.)orca\.so$/i, 'solana'],
     [/raydium\.io$/i, 'solana'],

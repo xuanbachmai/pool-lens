@@ -57,7 +57,8 @@ LP.wallet = (function () {
       .filter((p) => p.pool && p.lo > 0)
       .map((p) => ({ chain: p.chain, pool: p.pool.toLowerCase(), token0: p.token0, token1: p.token1,
         lo: p.lo, hi: p.hi, inRange: p.inRange, valueUsd: p.valueUsd, feesUsd: p.feesUsd,
-        staked: p.staked, dex: p.dex, tokenId: p.tokenId })) });
+        rewardsUsd: p.rewardsUsd, reward: p.reward ? p.reward.symbol : null, feesToFarm: !!p.feesToFarm,
+        closed: p.closed, staked: p.staked, dex: p.dex, tokenId: p.tokenId })) });
   }
 
   /**

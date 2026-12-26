@@ -212,12 +212,18 @@ LP.position = (function () {
     return `<section class="card position">
       <h3>Your position</h3>
       <p>${esc(LP.wallet.short(h.owner))} holds ${h.valueUsd === null ? 'a position' :
-        '<strong>' + u.usd(h.valueUsd) + '</strong>'} here${h.staked ? ', staked in the farm' : ''}${
+        '<strong>' + u.usd(h.valueUsd) + '</strong>'} here${h.staked ? h.closed ? ', still staked in a farm that has closed' : ', staked in the farm' : ''}${
         h.count > 1 ? '. It is one of ' + h.count + ' in this pool' : ''}.
         ${h.fullRange ? 'It covers the full range.' : 'Its range is ' + u.price(h.lo) + ' to ' +
-          u.price(h.hi) + ', and the price is ' + (h.inRange ? '<span class="up">inside it</span>.' :
+          u.price(h.hi) + ', and the price is ' + (h.inRange ? h.closed && h.staked ? 'inside it.' : '<span class="up">inside it</span>.' :
           '<strong class="down">outside it, so it is earning nothing</strong>.')}
-        ${h.feesUsd === null ? '' : u.usd(h.feesUsd) + ' in fees is waiting to be collected.'}</p>
+        ${h.feesToFarm || h.feesUsd === null ? '' : u.usd(h.feesUsd) + ' in fees is waiting to be collected.'}
+        ${h.rewardsUsd > 0 ? u.usd(h.rewardsUsd) + ' of ' + esc(h.reward) + ' is waiting to be claimed.' : ''}</p>
+      ${!h.feesToFarm ? '' : h.closed ? `<div class="callout warn"><strong>This position is earning nothing.</strong>
+        Its farm stopped paying when the exchange became Aero, and a staked position is not paid swap
+        fees. The figures on this page are what it would earn unstaked.</div>` : `<div class="callout"><strong>You
+        are paid in AERO, not in swap fees.</strong> The fee figures on this page are what the position
+        would earn unstaked. Compare them with the AERO it builds up.</div>`}
       <p class="muted">That size and range now fill in the rest of this page. Add the day you opened
         it to see whether it has beaten holding.</p>
       ${renderForm(r, { sizeUsd: h.valueUsd === null ? r.assumptions.positionUsd : Math.round(h.valueUsd * 100) / 100,

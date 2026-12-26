@@ -13,7 +13,10 @@
  *
  * The RPC is faked throughout. These assert decoding and control flow, not the chain.
  */
-import { loadLP, suite, check, near, report } from './harness.mjs';
+import { loadLP as load, suite, check, near, report } from './harness.mjs';
+
+// The pauses between requests are the app's manners towards public nodes, not what is tested here.
+const loadLP = (files, opts = {}) => load(files, Object.assign({ setTimeout: (f, ms) => setTimeout(f, ms / 50) }, opts));
 
 /** A fetch that answers eth_call batches from a lookup of data -> result hex. */
 function fakeRpc(handler) {
@@ -179,7 +182,7 @@ suite('positions — a failed symbol lookup is not cached');
     fetch: async (url, opts) => {
       attempt++;
       // Outlasts the retries, the way a busy minute does; the next lookup succeeds.
-      if (attempt <= 3) {
+      if (attempt <= 4) {
         return { ok: true, status: 200,
           json: async () => ({ code: -32007, message: '25/second request limit reached' }) };
       }

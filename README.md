@@ -486,10 +486,16 @@ day the page was opened. Connect a wallet, or paste any address: the only wallet
 is `eth_requestAccounts`, so there is nothing to sign.
 
 It reads Ethereum, Base, BSC, Arbitrum, OP Mainnet and Polygon in parallel from public nodes, and
-covers Uniswap v3, PancakeSwap v3 including positions staked in its farms, and Aerodrome Slipstream.
+covers Uniswap v3, PancakeSwap v3, Aero, and the old Aerodrome and Velodrome concentrated pools, each
+including positions staked in their farms and the CAKE or AERO waiting there.
 For each one: what it is worth, whether it is in range, and the exact fees waiting, which come from
 simulating the contract's own `collect` call rather than from an estimate. **Analyse with my
 numbers** opens the pool with that position's real size and range already filled in.
+
+**Farms** (`data/farms.json`, built weekly by `tools/farms.mjs`). PancakeSwap has one farm per chain;
+Aero has one per pool and no index of who is in which, so all 1,244 are asked through Multicall3.
+Aerodrome and Velodrome became Aero on 22 October 2026 and their farms stopped paying that day, so a
+position still staked in one is flagged as earning nothing.
 
 **Tokens** (`js/tokens.js`). About 2,200 balances are read through Multicall3 in a dozen requests.
 What to ask for comes from `data/tokens.json`, built by `tools/token-list.mjs` from the public
@@ -502,8 +508,8 @@ each position's first amounts and the fees built up since are kept, which gives 
 holding from the contract's own figures.
 
 Everything stays in this browser until **Forget it** is pressed. The nodes it asks do see the
-address. Not covered: Uniswap v4 positions, positions staked in Aerodrome gauges or other vaults,
-unclaimed farm rewards, lending, and tokens on neither list.
+address. Not covered: Uniswap v4 positions, positions inside vaults, lending, and tokens on neither
+list.
 
 ## Your book
 

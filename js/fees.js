@@ -52,8 +52,24 @@ LP.fees = (function () {
       label: 'Balancer', type: 'weighted', fee: null, lpShare: 0.50,
       note: 'Balancer swap fees are set per pool and a protocol cut (often 50%) is taken. Weighted pools (80/20 etc.) also have a different IL profile than the 50/50 maths used here.'
     },
+    /*
+     * Aero, and the two exchanges it replaced on 22 October 2026. Someone who has not staked keeps
+     * the swap fee, less a cut that every pool answers for itself as unstakedFee(): 5% on Base and
+     * OP Mainnet, nothing on Ethereum, Arbitrum or any of the old pools (read on 2026-12-25).
+     * Staking hands all of the fee over in return for AERO, and the old farms no longer pay any.
+     */
+    { test: /aero-slipstream(-(base|optimism))?$/i, label: 'Aero', type: 'cl', fee: null, lpShare: 0.95,
+      note: 'These figures are for a position you do not stake: it keeps 95% of the swap fee on Base and OP Mainnet, and all of it on Ethereum and Arbitrum. A staked position gives up the fee and is paid in AERO instead, which is not counted here.' },
+    { test: /aero-slipstream/i, label: 'Aero', type: 'cl', fee: null, lpShare: 1.0,
+      note: 'These figures are for a position you do not stake. A staked one gives up the swap fee and is paid in AERO instead, which is not counted here.' },
+    { test: /^aero-(volatile|stable|basic|v\d)/i, label: 'Aero', type: 'cpmm', fee: null, lpShare: 1.0,
+      note: 'These figures are for a deposit you do not stake. A staked one gives up the swap fee and is paid in AERO instead, which is not counted here.' },
+    { test: /(aerodrome|velodrome).*(slipstream|cl|v3)/i, label: 'Aerodrome or Velodrome', type: 'cl', fee: null, lpShare: 1.0,
+      note: 'This exchange became Aero on 22 October 2026. Its old pools still trade and still pay swap fees, but their farms have closed: a position left staked here earns nothing.' },
+    { test: /aerodrome|velodrome/i, label: 'Aerodrome or Velodrome', type: 'cpmm', fee: 0.30, lpShare: 1.0,
+      note: 'This exchange became Aero on 22 October 2026. Its old pools still trade and still pay swap fees, but their farms have closed: a deposit left staked here earns nothing.' },
     {
-      // Aerodrome/Velodrome Slipstream (and CL forks) are concentrated-liquidity pools that
+      // Slipstream forks and other CL pools on ve(3,3) exchanges are concentrated-liquidity pools that
       // still route fees to voters, so they need the range maths but a zero LP fee share.
       // Thena's Fusion and Integral are Algebra concentrated pools, not the v1 CPMM, and
       // were falling through to the ve(3,3) CPMM profile below.
@@ -65,13 +81,13 @@ LP.fees = (function () {
        * model rather than an imprecise one, which is why the gap between the two is now allowed
        * to contain something.
        */
-      test: /slipstream|thena[-_]?(fusion|integral)|(aerodrome|velodrome|thena|ramses|shadow|blackhole|etherex|equalizer)[-_][a-z0-9]*[-_]?(clmm|clamm|cl|v3)([-_]|$)/i,
+      test: /slipstream|thena[-_]?(fusion|integral)|(thena|ramses|shadow|blackhole|etherex|equalizer)[-_][a-z0-9]*[-_]?(clmm|clamm|cl|v3)([-_]|$)/i,
       label: 've(3,3) concentrated pool', type: 'cl', fee: null, lpShare: 0.0,
       veModel: true,
       note: 'This is a concentrated-liquidity pool on a ve(3,3) DEX: swap fees go to veToken voters, not to LPs. LP return comes from token emissions instead, so the fee APR below reads ~0 by design. The range analysis still applies — going out of range still stops your emissions.'
     },
     {
-      test: /aerodrome|velodrome|solidly|thena|ramses|equalizer|shadow-exchange/i,
+      test: /solidly|thena|ramses|equalizer|shadow-exchange/i,
       label: 've(3,3) DEX', type: 'cpmm', fee: 0.30, lpShare: 0.0,
       veModel: true,
       note: 'On ve(3,3) DEXes the swap fees are paid to veToken voters, not to LPs — LP return comes from token emissions instead. Fee APR here will read ~0 by design; the real yield is emissions, which this tool does not measure.'

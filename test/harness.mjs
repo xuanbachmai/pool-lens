@@ -19,7 +19,7 @@ export function loadLP(files = [
   // Tests get no network by default; pass a stub to exercise code paths behind fetch.
   const fetchImpl = opts.fetch || (async () => { throw new Error('network disabled in tests'); });
   const sandbox = { console, Math, Date, JSON, parseFloat, parseInt, Number, String, Object,
-                    Array, Map, Set, isNaN, isFinite, URL, Promise, setTimeout,
+                    Array, Map, Set, isNaN, isFinite, URL, Promise, setTimeout: opts.setTimeout || setTimeout,
                     performance, fetch: fetchImpl };
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;

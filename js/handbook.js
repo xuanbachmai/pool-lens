@@ -78,8 +78,8 @@ LP.handbook = (function () {
 
         <h3>What it is not</h3>
         <p>It is not a portfolio tracker, not a trading venue, and not financial advice. It does
-        not execute anything. It cannot see your staked positions inside a farm or vault, and it
-        says so on the page rather than letting you discover it.</p>
+        not execute anything. It cannot see a position held inside a vault, and it says so on the
+        page rather than letting you discover it.</p>
 
         <div class="cal"><h4>The honest framing</h4><p>This tool is at its most useful when it
         talks you <em>out</em> of a pool. A yield that looks good and is not is a far more
@@ -651,6 +651,16 @@ LP.handbook = (function () {
         without collecting anything. Dollar prices come from DexScreener. If a token's quoted price
         disagrees with the pool by more than double, the position is shown without a value.</p>
 
+        <h3>Staked positions</h3>
+        <p>Staking hands your position to a farm, so your wallet no longer holds it. The page asks
+        the farms directly: PancakeSwap's, Aero's, and the old Aerodrome and Velodrome ones. It
+        shows the CAKE or AERO waiting for you, as the farm itself reports it. PancakeSwap pays
+        that on top of swap fees. Aero pays it instead of them.</p>
+        <p>Aerodrome and Velodrome became Aero on 22 October 2026 and their farms stopped paying
+        that day. A position still staked in one is marked <em>farm closed</em>, because it earns
+        neither rewards nor swap fees. The old pools still trade, so unstaked it would earn fees
+        again.</p>
+
         <h3>Your other tokens</h3>
         <p>A chain cannot be asked what an address owns, only whether it owns a given token. So the
         page checks about 2,200 tokens from the public Uniswap and PancakeSwap lists, the chain's
@@ -677,10 +687,9 @@ LP.handbook = (function () {
 
         <h3>What it cannot see</h3>
         <p>Money lent, borrowed or staked in other apps. Tokens on neither public list.
-        Uniswap v4 positions, because that contract does not list what an address owns. Aerodrome
-        positions staked for rewards. Anything inside a vault or auto-compounder. Other DEXes.
-        PancakeSwap positions staked in its farms <em>are</em> found, though their CAKE rewards are
-        not counted. Simple LP tokens have a separate check, which only covers the busiest pools on
+        Uniswap v4 positions, because that contract does not list what an address owns. Anything
+        inside a vault or auto-compounder. Other DEXes. A farm that opened in the last week, since
+        the list of farms is rebuilt weekly. Simple LP tokens have a separate check, which only covers the busiest pools on
         one chain at a time.</p>`
     },
 
@@ -925,9 +934,9 @@ LP.handbook = (function () {
             market is real; it cannot read a contract's intentions or spot a rug in advance.</li>
           <li><strong>What a price will do.</strong> Every forward-looking figure extrapolates
             recent volume, and recent volume does not repeat on request.</li>
-          <li><strong>Most staked or vaulted positions.</strong> If a gauge or a vault holds the
-            position, you do not, and the scanner cannot see it. PancakeSwap's farms are the
-            exception.</li>
+          <li><strong>Vaulted positions.</strong> If a vault holds the position, you do not, and
+            the scanner cannot see it. The farms of PancakeSwap, Aero, Aerodrome and Velodrome are
+            the exceptions: those it asks directly.</li>
           <li><strong>Weighted-pool IL precisely.</strong> 80/20 and similar pools have a
             different profile from the 50/50 maths used here; the tool says so where it
             applies.</li>

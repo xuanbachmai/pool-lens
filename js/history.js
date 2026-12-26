@@ -33,7 +33,7 @@ LP.history = (function () {
   }
 
   const idOf = (p) => p.chain + ':' + p.manager.toLowerCase() + ':' + p.tokenId;
-  const readable = (p) => p.amount0 >= 0 && p.fees0 !== null && p.fees0 !== undefined;
+  const readable = (p) => p.amount0 >= 0 && p.fees0 !== null && p.fees0 !== undefined && p.rewards !== null;
 
   /**
    * Carry one position's record forward.
@@ -44,12 +44,15 @@ LP.history = (function () {
    */
   function carry(old, p, at) {
     if (!old || old.L !== p.liquidity) {
-      return { at, L: p.liquidity, a0: p.amount0, a1: p.amount1, f0: p.fees0, f1: p.fees1, e0: 0, e1: 0 };
+      return { at, L: p.liquidity, a0: p.amount0, a1: p.amount1, f0: p.fees0, f1: p.fees1, e0: 0, e1: 0,
+        r: p.rewards || 0, er: 0 };
     }
     const grew = (now, before) => (now >= before ? now - before : now);
     // The two tokens are collected together, so either one falling means both were taken.
     const taken = p.fees0 < old.f0 || p.fees1 < old.f1;
-    return Object.assign({}, old, { f0: p.fees0, f1: p.fees1,
+    // Farm rewards are claimed apart from fees, and records from before they were read have none.
+    const r = p.rewards || 0, er = old.r === undefined ? 0 : (old.er || 0) + grew(r, old.r);
+    return Object.assign({}, old, { r, er, f0: p.fees0, f1: p.fees1,
       e0: old.e0 + (taken ? p.fees0 : grew(p.fees0, old.f0)),
       e1: old.e1 + (taken ? p.fees1 : grew(p.fees1, old.f1)) });
   }
@@ -93,7 +96,7 @@ LP.history = (function () {
     if (dayOf(s.at) === dayOf(at)) return null;
     const held = s.a0 * p.usd0 + s.a1 * p.usd1;
     if (!(held > 0)) return null;
-    const fees = s.e0 * p.usd0 + s.e1 * p.usd1;
+    const fees = s.e0 * p.usd0 + s.e1 * p.usd1 + (s.er || 0) * (p.rewardUsd || 0);
     const now = p.amount0 * p.usd0 + p.amount1 * p.usd1 + fees;
     return { since: s.at, pct: (now / held - 1) * 100, usd: now - held, fees };
   }
@@ -146,7 +149,7 @@ LP.history = (function () {
       <div class="hist-chart" id="histChart"></div>
       <details><summary>Show the ${list.length} days as a table</summary>
         <div class="table-scroll"><table><thead><tr><th>Day</th><th class="num">In pools</th>
-          <th class="num">Fees to collect</th><th class="num">Tokens</th><th class="num">Total</th></tr></thead>
+          <th class="num">Fees and rewards</th><th class="num">Tokens</th><th class="num">Total</th></tr></thead>
         <tbody>${list.slice().reverse().map((r) => `<tr><td>${nice(r.t, true)}</td><td class="num">${u.usd(r.pools)}</td>
           <td class="num">${u.usd(r.fees)}</td><td class="num">${u.usd(r.tokens)}</td>
           <td class="num">${u.usd(r.total)}</td></tr>`).join('')}</tbody></table></div>

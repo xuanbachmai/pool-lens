@@ -55,8 +55,7 @@ LP.scanui = (function () {
         <input id="scanAddr" type="text" spellcheck="false" autocomplete="off"
           placeholder="${LP.wallet.available() ? 'or paste any address' : 'Paste any wallet address'}"
           value="${esc(addr || '')}" aria-label="Wallet address">
-        <button class="btn secondary" id="scanGo" type="button" ${busy ? 'disabled' : ''}>
-          ${busy ? 'Reading…' : 'Show wallet'}</button>
+        <button class="btn secondary" id="scanGo" type="button">Show wallet</button>
       </div>
       <p class="fineprint">Reads the address only. It never asks for a signature or a transaction.
         ${addr && !local.forgetting ? 'Remembered in this browser. <button class="linklike" id="scanForget" type="button">Forget it</button>' : ''}</p>
@@ -76,9 +75,10 @@ LP.scanui = (function () {
   /** The whole wallet in four figures, then the days before this one. */
   function renderSummary(addr) {
     const u = U(), r = local.result, t = local.tokens;
-    const all = r.positions, out = all.filter((p) => p.inRange === false);
+    const all = r.positions, out = all.filter((p) => p.idle);
     const unpriced = all.filter((p) => !(p.valueUsd >= 0) || p.valueUsd === null).length;
-    const pools = sum(all, 'valueUsd'), fees = sum(all, 'feesUsd');
+    const pools = sum(all, 'valueUsd'), farm = sum(all, 'rewardsUsd');
+    const fees = sum(all, 'feesUsd') + farm;
     const held = t ? sum(t.tokens, 'valueUsd') : 0;
     const priced = t ? t.tokens.filter((x) => x.valueUsd !== null).length : 0;
     return `${renderProblems(r.errors.concat(t ? t.errors : []))}
@@ -87,10 +87,10 @@ LP.scanui = (function () {
           : r.errors.length || t.errors.length ? 'part of it could not be read' : 'pools, fees and tokens')}
         ${metric('In pools', u.usd(pools), all.length + ' position' + (all.length === 1 ? '' : 's') +
           (unpriced ? ', ' + unpriced + ' without a price' : ''))}
-        ${metric('Fees to collect', u.usd(fees), 'not counting farm rewards')}
+        ${metric('Fees and rewards to collect', u.usd(fees), farm > 0 ? u.usd(farm) + ' of it farm rewards' : '')}
         ${metric('Other tokens', t ? u.usd(held) : 'Reading…', t ? priced + ' with a price' : '')}
-        ${all.length ? metric('Out of range', out.length + ' of ' + all.length,
-          out.length ? u.usd(sum(out, 'valueUsd')) + ' earning nothing' : 'every pool is earning',
+        ${all.length ? metric('Not earning', out.length + ' of ' + all.length,
+          out.length ? u.usd(sum(out, 'valueUsd')) + ' out of range or in a closed farm' : 'every pool is earning',
           out.length ? 'weak' : 'good') : ''}
       </div>
       ${t ? LP.history.render(addr, local.note) : ''}`;
@@ -122,14 +122,13 @@ LP.scanui = (function () {
   function renderResult(r) {
     const u = U();
     if (!r.positions.length) {
-      return `<h4>Pools</h4><p class="muted">No open positions found in Uniswap v3, PancakeSwap v3 or its
-        farms, or Aerodrome Slipstream. What this cannot see is listed at the end.</p>`;
+      return `<h4>Pools</h4><p class="muted">No open positions found in Uniswap v3, PancakeSwap v3, Aero,
+        Aerodrome or Velodrome, or in their farms. What this cannot see is listed at the end.</p>`;
     }
 
-    // Out of range first: that money is earning nothing.
-    const all = r.positions.slice().sort((a, b) =>
-      (a.inRange === false ? 0 : 1) - (b.inRange === false ? 0 : 1) || (b.valueUsd || 0) - (a.valueUsd || 0));
-    const dust = all.filter((p) => p.valueUsd !== null && p.valueUsd < DUST && !(p.feesUsd >= DUST));
+    // Money that is earning nothing first.
+    const all = r.positions.slice().sort((a, b) => (a.idle ? 0 : 1) - (b.idle ? 0 : 1) || (b.valueUsd || 0) - (a.valueUsd || 0));
+    const dust = all.filter((p) => p.valueUsd !== null && p.valueUsd < DUST && !(p.feesUsd >= DUST) && !(p.rewardsUsd >= DUST));
     const main = all.filter((p) => !dust.includes(p));
 
     return `
@@ -175,15 +174,15 @@ LP.scanui = (function () {
     const full = known && f.hi / f.lo > 1e6;
     const vs = LP.history.versus(LP.wallet.address(), p, local.result.at);
     return `
-      <div class="pf-row ${p.inRange === false ? 'urgent' : ''}">
+      <div class="pf-row ${p.idle ? 'urgent' : ''}">
         <div class="pf-main">
           <div class="pf-name">
             <strong>${esc(f.a || '')} / ${esc(f.b || '')}</strong>
             <span class="pf-tags">
               <span class="tag">${esc(label(p.chain))}</span>
               <span class="tag">${esc(p.dex)}${p.feeTier === null ? '' : ' ' + u.pct(p.feeTier, 2)}</span>
-              ${p.staked ? '<span class="tag">in the farm</span>' : ''}
-              ${!known ? '' : p.inRange ? '<span class="pill good">earning</span>'
+              ${p.staked ? '<span class="tag">staked</span>' : ''}
+              ${!known ? '' : p.staked && p.closed ? '<span class="pill weak">farm closed</span>' : p.inRange ? '<span class="pill good">earning</span>'
                 : '<span class="pill weak">out of range</span>'}
             </span>
           </div>
@@ -192,9 +191,13 @@ LP.scanui = (function () {
             <span>${full ? 'covers the full range' : '<em>range</em> ' + u.price(f.lo) + ' to ' + u.price(f.hi)}</span>
             <span><em>now</em> ${u.price(f.now)} ${esc(f.b || '')}</span>
             ${p.feesUsd > 0 ? '<span><em>fees to collect</em> <b class="up">' + u.usd(p.feesUsd) + '</b></span>' : ''}
+            ${p.rewards > 0 ? '<span><em>rewards to collect</em> <b class="up">' + (p.rewardsUsd === null ? '' : u.usd(p.rewardsUsd) + ' ') +
+              '</b>' + u.price(p.rewards) + ' ' + esc(p.reward.symbol) + '</span>' : ''}
             ${vs ? '<span><em>against holding since ' + new Date(vs.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) +
               '</em> <b class="' + (vs.pct < 0 ? 'down' : 'up') + '">' + u.signedPct(vs.pct, 2) + '</b></span>' : ''}
           </div>`}
+          ${p.staked && p.closed ? `<p class="muted">This farm stopped paying on ${day(p.closed)}, when ${esc(p.dex)} became
+            Aero, and a staked position is not paid the swap fees either. Unstaked, it would earn them while the price is in its range.</p>` : ''}
         </div>
         <div class="pf-net">
           <span>${p.valueUsd >= 0 && p.valueUsd !== null ? u.usd(p.valueUsd) : 'No price'}</span>
@@ -203,6 +206,8 @@ LP.scanui = (function () {
         </div>
       </div>`;
   }
+
+  const day = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
   /** Where the price sits in the range. The range is the middle half, so outside is visible. */
   function renderBar(f, inRange) {
@@ -237,9 +242,9 @@ LP.scanui = (function () {
   /** Said plainly, because an incomplete list you believe is worse than no list. */
   function renderLimits() {
     return `<p class="fineprint"><strong>What this cannot see.</strong> Uniswap v4, whose contract
-      does not list what an address owns. Aerodrome positions staked for rewards. Anything inside a
-      vault or auto-compounder. Any DEX other than Uniswap v3, PancakeSwap v3 and Aerodrome
-      Slipstream. Money lent, borrowed or staked elsewhere. Tokens that are not on the public
+      does not list what an address owns. Anything inside a vault or auto-compounder. Any DEX other
+      than Uniswap v3, PancakeSwap v3, Aero, Aerodrome and Velodrome, and of the last three only
+      their concentrated pools. A farm opened in the last week. Money lent, borrowed or staked elsewhere. Tokens that are not on the public
       Uniswap or PancakeSwap lists and not in one of your pools, which also keeps scam airdrops
       out. Balances come from public nodes, which see the address; prices come from
       DexScreener, which sees only the tokens.</p>`;
@@ -262,6 +267,7 @@ LP.scanui = (function () {
     const typed = field ? field.value.trim() : '';
     const addr = typed ? LP.wallet.setAddress(typed) : LP.wallet.address();
     if (!addr) { onChange(); return; }
+    if (field) field.defaultValue = field.value;    // used, so no longer something to protect
 
     const run = ++local.run;
     local.state = 'scanning';
@@ -293,7 +299,7 @@ LP.scanui = (function () {
     const whole = !result.errors.length && !tokens.errors.length && result.positions.every((p) => p.price > 0);
     if (!whole) local.note = 'This reading was not written down, because part of the wallet could not be read.';
     LP.history.record(addr, whole ? { pools: sum(result.positions, 'valueUsd'),
-      fees: sum(result.positions, 'feesUsd'), tokens: sum(tokens.tokens, 'valueUsd') } : null,
+      fees: sum(result.positions, 'feesUsd') + sum(result.positions, 'rewardsUsd'), tokens: sum(tokens.tokens, 'valueUsd') } : null,
       result.positions, result.at);
     onChange();
   }
@@ -339,7 +345,12 @@ LP.scanui = (function () {
       else if (now && now !== document.body) held = null;      // they moved on: leave them there
       // Whatever was unfolded stays unfolded when the tokens arrive under it.
       const open = [...document.querySelectorAll('.scan details[open] > summary')].map((s) => s.textContent);
+      // The remembered wallet is still being read when someone pastes another: keep what they typed.
+      const was = document.getElementById('scanAddr');
+      const typed = was && was.value !== was.defaultValue ? was.value : null;
       if (rerender) rerender();
+      const field = document.getElementById('scanAddr');
+      if (field && typed !== null) field.value = typed;
       document.querySelectorAll('.scan details > summary').forEach((s) => {
         if (open.includes(s.textContent)) s.parentElement.open = true;
       });

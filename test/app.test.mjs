@@ -60,10 +60,15 @@ check('v2 is constant product', feeCase('uniswap_v2', 'WETH / USDC', null).type 
 check('v3 is concentrated', feeCase('uniswap_v3', 'A / B 0.05%', 0.05).type === 'cl');
 check('slipstream is concentrated, not CPMM',
   feeCase('aerodrome-slipstream-3', 'SOL / USDC', 0.035).type === 'cl');
-check('and still routes fees away from LPs',
-  feeCase('aerodrome-slipstream-3', 'SOL / USDC', 0.035).lpShare === 0);
+check('an old Aerodrome pool pays its fee to the LP now its farms have closed',
+  feeCase('aerodrome-slipstream-3', 'SOL / USDC', 0.035).lpShare === 1);
+check('Aero is concentrated and keeps 5% of an unstaked fee on Base',
+  feeCase('aero-slipstream-base', 'WETH / USDC', 0.04).type === 'cl' && feeCase('aero-slipstream-base', 'WETH / USDC', 0.04).lpShare === 0.95);
+check('and nothing on Ethereum', feeCase('aero-slipstream-ethereum', 'WETH / USDC', 0.04).lpShare === 1);
+check('its other pools are full range', feeCase('aero-volatile-base', 'A / B', null).type === 'cpmm');
+check('a Slipstream fork still sends the fee to voters', feeCase('up-slipstream', 'A / B', 0.05).lpShare === 0);
 check('basic aerodrome is CPMM', feeCase('aerodrome-basic', 'A / B', null).type === 'cpmm');
-check('ve(3,3) is flagged', feeCase('aerodrome-basic', 'A / B', null).isVeModel === true);
+check('ve(3,3) is flagged', feeCase('solidly-basic', 'A / B', null).isVeModel === true);
 check('curve is stableswap', feeCase('curve', 'DAI / USDC / USDT', null).type === 'stable');
 check('curve takes an admin cut', feeCase('curve', 'x', null).lpShare === 0.5);
 check('pancake v2 diverts most of the fee',

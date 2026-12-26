@@ -18,12 +18,16 @@ function load(files, over = {}) {
     localStorage: { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; }, removeItem: (k) => { delete mem[k]; } },
     fetch: async () => { throw new Error('offline'); } }, over);
   box.window = box;
+  shared = box;
   vm.createContext(box);
   for (const f of files) vm.runInContext(src(`js/${f}.js`), box, { filename: f });
   return box;
 }
 const pad = (v) => BigInt(v).toString(16).padStart(64, '0');
 const OWNER = '0x' + '1'.repeat(40);
+let shared = null;
+const localStorageOf = () => shared.mem['poollens.history.v1'];
+const setStorage = (LP, v) => { shared.mem['poollens.history.v1'] = v; };
 
 suite('tokens — the bundled list');
 {
@@ -154,6 +158,77 @@ suite('history — a position against holding');
   check('a closed position is dropped', H.versus(OWNER, more, day(8)) === null);
 }
 
+suite('history — farm rewards');
+{
+  const { LP } = load(['util', 'history']);
+  const H = LP.history, day = (n) => new Date(2026, 11, n, 12).getTime();
+  const pos = (o) => Object.assign({ chain: 'base', manager: '0xAB', tokenId: '7', liquidity: '100', amount0: 1, amount1: 2000,
+    fees0: 0, fees1: 0, usd0: 2000, usd1: 1, price: 2000, rewards: 0, rewardUsd: 0.5 }, o);
+  const total = { pools: 1, fees: 0, tokens: 0 };
+  H.record(OWNER, total, [pos({ rewards: 10 })], day(1));
+  H.record(OWNER, total, [pos({ rewards: 50 })], day(2));
+  near('rewards count for the position, in dollars', H.versus(OWNER, pos({ rewards: 50 }), day(2)).usd, 20, 1e-9);
+  H.record(OWNER, total, [pos({ rewards: 4 })], day(3));
+  near('claiming them does not look like losing them', H.versus(OWNER, pos({ rewards: 4 }), day(3)).usd, 22, 1e-9);
+  H.record(OWNER, total, [pos({ rewards: null })], day(4));
+  near('a reward that could not be read changes nothing', H.versus(OWNER, pos({ rewards: 4 }), day(4)).usd, 22, 1e-9);
+  // Written by the version before rewards were read.
+  const all = JSON.parse(localStorageOf(LP)), s = Object.values(all[OWNER].seen)[0];
+  delete s.r; delete s.er;
+  setStorage(LP, JSON.stringify(all));
+  H.record(OWNER, total, [pos({ rewards: 90 })], day(5));
+  near('rewards from before they were first read are not claimed as new', H.versus(OWNER, pos({ rewards: 90 }), day(5)).usd, 0, 1e-9);
+}
+
+suite('farms — positions staked in Aero');
+{
+  const farms = JSON.parse(src('data/farms.json'));
+  const P0 = load(['util', 'positions']).LP.positions;
+  check('every listed farm belongs to an exchange the scanner knows', Object.entries(farms.chains).every(([c, l]) =>
+    l.every((f) => P0.MANAGERS[c].some((m) => m.slipstream && m.address.toLowerCase() === f.manager))));
+  check('and every such exchange has farms listed', Object.entries(P0.MANAGERS).every(([c, l]) =>
+    l.filter((m) => m.slipstream).every((m) => farms.chains[c].some((f) => f.manager === m.address.toLowerCase() && f.farms.length))));
+  check('farm addresses are addresses, once each', Object.values(farms.chains).every((l) => {
+    const a = l.flatMap((f) => f.farms); return new Set(a).size === a.length && a.every((x) => /^0x[0-9a-f]{40}$/.test(x)); }));
+
+  const { LP } = load(['util', 'positions', 'tokens']);
+  const P = LP.positions;
+  const F1 = '0x' + '1a'.repeat(20), F2 = '0x' + '2b'.repeat(20), F3 = '0x' + '3c'.repeat(20);
+  const aero = P.MANAGERS.base.find((m) => m.name === 'Aero').address.toLowerCase();
+  const gone = P.MANAGERS.base.find((m) => m.closed).address.toLowerCase();
+  LP.tokens.multicall = async (c, calls) => calls.map((x) => (x.to === F2 ? 0n : 1n));
+  const position = '0x' + [0, 0, 10, 11, 100, 100, 200, 5000, 0, 0, 0, 0].map(pad).join('');
+  P.RPC.base = 'x';
+  const real = load(['util', 'positions', 'tokens'], { fetch: async (u, o) => ({ ok: true, status: 200, json: async () =>
+    JSON.parse(o.body).map((c) => ({ id: c.id, result: c.params[0].data.startsWith('0x4b937763')
+      ? '0x' + pad(32) + pad(1) + pad(c.params[0].to === F1 ? 77 : 88) : position })) }) });
+  real.LP.tokens.multicall = LP.tokens.multicall;
+  const got = await real.LP.positions.scanFarms('base', OWNER, [{ manager: aero, farms: [F1, F2] }, { manager: gone, farms: [F3] }]);
+  check('only farms holding something are read', got.map((p) => p.tokenId).join() === '77,88');
+  check('the farm is the holder and keeps the fees', got[0].staked && got[0].holder === F1 && got[0].feesToFarm);
+  check('an open farm is asked for a list of ids', got[0].reward.call.data === '0xd942be03' + pad(BigInt(OWNER)) + pad(64) + pad(1) + pad(77));
+  check('a closed one for a single id, in the old token', got[1].closed === '2026-10-22' &&
+    got[1].reward.call.data === '0x3e491d47' + pad(BigInt(OWNER)) + pad(88) && got[1].reward.symbol === 'old AERO');
+  check('its manager is the one that issued the position', got[0].manager.toLowerCase() === aero && got[1].manager.toLowerCase() === gone);
+}
+
+suite('nodes — a second one is asked when the first fails');
+{
+  const asked = [];
+  const { LP } = load(['util', 'positions'], { fetch: async (u, o) => { asked.push(u);
+    if (/publicnode/.test(u)) throw new Error('down');
+    return { ok: true, status: 200, json: async () => JSON.parse(o.body).map((c) => ({ id: c.id, result: '0x' + pad(9) })) }; } });
+  const r = await LP.positions.batchCall('base', [{ to: OWNER, data: '0x' }]);
+  check('Base answers through the other node', r[0] === '0x' + pad(9) && asked.length === 2);
+  let err = null;
+  await LP.positions.batchCall('polygon_pos', [{ to: OWNER, data: '0x' }]).catch((e) => { err = e; });
+  check('a chain with one node still reports the failure', /Could not reach/.test(err && err.message));
+  const csp = src('vercel.json');
+  check('the security policy allows every node', ['base-rpc.publicnode.com', 'mainnet.base.org', 'bsc-rpc.publicnode.com',
+    'bsc-dataseed.binance.org'].every((h) => csp.includes('https://' + h)) &&
+    Object.values(LP.positions.RPC).every((u) => csp.includes(u)));
+}
+
 suite('wallet — the page');
 {
   const page = src('book.html');
@@ -161,6 +236,11 @@ suite('wallet — the page');
   check('scripts load before the panel that needs them', ['wallet', 'positions', 'tokens', 'history'].every((f) => at(f) > 0 && at(f) < at('scanui')));
   check('the only wallet request in the code is the address', (['wallet', 'scanui', 'tokens', 'history', 'positions'].map((f) => src(`js/${f}.js`)).join('')
     .match(/method: 'eth_(?!call)[A-Za-z]+'/g) || []).join() === "method: 'eth_requestAccounts'");
+  // The remembered wallet is read on arrival, so someone pasting another is usually ahead of it.
+  const { LP } = load(['util', 'positions', 'tokens', 'history', 'wallet', 'scanui']);
+  LP.scanui.state().state = 'scanning';
+  check('another address can be asked for while one is being read', !/id="scanGo"[^>]*disabled/.test(LP.scanui.render()) &&
+    /scan-progress/.test(LP.scanui.render()));
 }
 
 report();

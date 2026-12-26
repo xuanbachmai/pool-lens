@@ -23,8 +23,8 @@
  * ticks it sits between.
  *
  * What this cannot see, stated because a position list that silently omits things is worse than
- * no list: anything staked outside the PancakeSwap farms below (the farm holds the position, not
- * you), Uniswap v4 (its manager cannot list what an address owns), anything inside a vault or
+ * no list: anything staked outside the PancakeSwap and Aero farms below (the farm holds the
+ * position, not you), Uniswap v4 (its manager cannot list what an address owns), anything inside a vault or
  * auto-compounder, and any DEX whose position manager is not in the table below.
  */
 window.LP = window.LP || {};
@@ -34,13 +34,16 @@ LP.positions = (function () {
 
   /* Public RPCs, chosen because they answer browser requests with CORS headers. */
   const RPC = {
-    base: 'https://mainnet.base.org',
-    bsc: 'https://bsc-dataseed.binance.org',
+    base: 'https://base-rpc.publicnode.com',
+    bsc: 'https://bsc-rpc.publicnode.com',
     eth: 'https://ethereum-rpc.publicnode.com',
     arbitrum: 'https://arbitrum-one-rpc.publicnode.com',
     optimism: 'https://optimism-rpc.publicnode.com',
     polygon_pos: 'https://polygon-bor-rpc.publicnode.com'
   };
+  /* Asked when the first one fails. On 2026-12-26 Base's own node took ten times as long over the
+   * same eighty calls and refused some of them, which is why it is second. */
+  const BACKUP = { base: 'https://mainnet.base.org', bsc: 'https://bsc-dataseed.binance.org' };
 
   /*
    * Concentrated-liquidity position managers. Each holds positions as NFTs with the same
@@ -53,12 +56,25 @@ LP.positions = (function () {
   const UNI = '0x1F98431c8aD98523631AE4a59f267346ea31F984';
   const CAKE = '0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865';
   const CAKE_NPM = '0x46A15B0b27311cedF172AB29E4f4766fbE7F4364';
+  /*
+   * Aerodrome and Velodrome became Aero on 22 October 2026. Their old pools still trade, but every
+   * old farm stopped paying that day, so a position left staked in one earns nothing at all.
+   * Aero's addresses are from dromos-labs/metadex-slipstream-public, and the older ones from each
+   * exchange's own factory registry; all were read back from the contracts on 2026-12-25.
+   */
+  const CLOSED = '2026-10-22';
+  const aero = (factory) => ({ name: 'Aero', address: '0x4857DB576eE0e45F10525eC59527BfD10beeC60b',
+    factory, slipstream: true });
+  const old = (name, address, factory) => ({ name, address, factory, slipstream: true, closed: CLOSED });
+
   const MANAGERS = {
     base: [
       { name: 'Uniswap v3', address: '0x03a520b32C04BF3bEEf7BEb72E919cf822Ed34f1',
         factory: '0x33128a8fC17869897dcE68Ed026d694621f6FDfD' },
-      { name: 'Aerodrome Slipstream', address: '0x827922686190790b37229fd06084350E74485b72',
-        factory: '0x5e7BB104d84c7CB9B682AaC2F3d509f5F406809A', slipstream: true },
+      aero('0x9CB220581b91b0C83223012FE69688b92aD07a76'),
+      old('Aerodrome', '0x827922686190790b37229fd06084350E74485b72', '0x5e7BB104d84c7CB9B682AaC2F3d509f5F406809A'),
+      old('Aerodrome', '0xa990c6a764b73bf43cee5bb40339c3322fb9d55f', '0xade65c38cd4849adba595a4323a8c7ddfe89716a'),
+      old('Aerodrome', '0xe1f8cd9ac4e4a65f54f38a5cdafca44f6dd68b53', '0xf8f2eb4940cfe7d13603dddd87f123820fc061ef'),
       { name: 'PancakeSwap v3', address: CAKE_NPM, factory: CAKE }
     ],
     bsc: [
@@ -68,14 +84,19 @@ LP.positions = (function () {
     ],
     eth: [
       { name: 'Uniswap v3', address: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88', factory: UNI },
+      aero('0xF4Fd2E6c5B60c5b365cd1B96DD6245E6D60414c2'),
       { name: 'PancakeSwap v3', address: CAKE_NPM, factory: CAKE }
     ],
     arbitrum: [
       { name: 'Uniswap v3', address: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88', factory: UNI },
+      aero('0x88a60ee77392577c355C0acb2A8d476D5a4EC03a'),
       { name: 'PancakeSwap v3', address: CAKE_NPM, factory: CAKE }
     ],
     optimism: [
-      { name: 'Uniswap v3', address: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88', factory: UNI }
+      { name: 'Uniswap v3', address: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88', factory: UNI },
+      aero('0xfeaB42D90055db3a0616249f76B6002D72266778'),
+      old('Velodrome', '0x416b433906b1b72fa758e166e239c43d68dc6f29', '0xcc0bddb707055e04e497ab22a59c2af4391cd12f'),
+      old('Velodrome', '0xf7f8ccce99ca2896ec75d3a399d152db96808399', '0xe13dd1fba721aa81a1826d9523ac9bc7d260c879')
     ],
     polygon_pos: [
       { name: 'Uniswap v3', address: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88', factory: UNI }
@@ -92,6 +113,20 @@ LP.positions = (function () {
     eth: [{ name: 'PancakeSwap v3', address: '0x556B9306565093C855AEA9AE92A594704c2Cd59e', manager: CAKE_NPM }],
     base: [{ name: 'PancakeSwap v3', address: '0xC6A2Db661D5a5690172d8eB0a7DEA2d3008665A3', manager: CAKE_NPM }],
     arbitrum: [{ name: 'PancakeSwap v3', address: '0x5e09ACf80C0296740eC5d6F643005a4ef8DaA694', manager: CAKE_NPM }]
+  };
+
+  /*
+   * What each farm pays in. The price is looked up on the chain named here, because AERO trades
+   * mostly on Base wherever it was earned.
+   */
+  const REWARD = {
+    cake: {
+      bsc: '0x0e09fabb73bd3ade0a17ecc321fd13a19e81ce82', eth: '0x152649ea73beab28c5b49b26eb48f7ead6d4c898',
+      base: '0x3055913c90fcc1a6ce9a358911721eeb942013a1', arbitrum: '0x1b896893dfc86bb67cf57767298b9073d2c1ba2c'
+    },
+    aero: { chain: 'base', address: '0x3f5bf3edac59d650d8fdf9657a71f2f904a3a4ee' },
+    Aerodrome: { chain: 'base', address: '0x940181a94a35a4569e4529a3cdfb74e38fd98631', symbol: 'old AERO' },
+    Velodrome: { chain: 'optimism', address: '0x9560e827af36c94d2ac33a39bce1fe78631088db', symbol: 'VELO' }
   };
 
   /** Everywhere on a chain that can hold a position for an address. */
@@ -111,7 +146,12 @@ LP.positions = (function () {
     slot0: '0x3850c7bd',
     fee: '0xddca3f43',
     decimals: '0x313ce567',
-    collect: '0xfc6f7865'
+    collect: '0xfc6f7865',
+    pendingCake: '0xce5f39c6',    // (tokenId)
+    stakedLength: '0xae775c32',   // (owner), Aero farms from here on
+    stakedValues: '0x4b937763',   // (owner)
+    earned: '0xd942be03',         // (owner, tokenIds[])
+    earnedOld: '0x3e491d47'       // (owner, tokenId)
   };
 
   const MAX_NFTS = 60;          // a wallet, not a protocol treasury holding 120,000
@@ -139,17 +179,22 @@ LP.positions = (function () {
    * HTTP round trips. Chunked, because a batch of several hundred is refused by some nodes.
    */
   async function batchCall(chain, calls, chunk = 20) {
+    const busy = (e) => /rate|limit|did not answer/i.test(e.message || '');
+    // The first node, then the second straight away, since it has no reason to be slow as well.
+    // Only a limit is worth waiting out; anything else would fail the same way again.
+    const nodes = [RPC[chain], BACKUP[chain], RPC[chain], RPC[chain]].filter((u, n) => u || n !== 1);
     for (let attempt = 0; ; attempt++) {
-      try { return await batchOnce(chain, calls, chunk); } catch (e) {
-        // A per-second limit has passed by the time this resumes. Anything else is not retried.
-        if (attempt >= 2 || !/rate|limit/i.test(e.message || '')) throw e;
+      try { return await batchOnce(chain, calls, chunk, nodes[attempt]); } catch (e) {
+        const next = nodes[attempt + 1];
+        if (!next) throw e;
+        if (next !== nodes[attempt] && next === BACKUP[chain]) continue;
+        if (!busy(e)) throw e;
         await new Promise((r) => setTimeout(r, 1200));
       }
     }
   }
 
-  async function batchOnce(chain, calls, chunk) {
-    const url = RPC[chain];
+  async function batchOnce(chain, calls, chunk, url) {
     if (!url) throw new Error('No public RPC configured for ' + chain + '.');
     const out = new Array(calls.length).fill(null);
 
@@ -184,6 +229,10 @@ LP.positions = (function () {
         // One call in a batch can hit the limit alone. That is not a revert, and not an answer.
         if (r && r.error && /rate|limit reached|too many/i.test(r.error.message || '')) {
           throw new Error('The ' + chain + ' RPC hit its rate limit.');
+        }
+        // Nor is a node that lost its place in the chain for a moment.
+        if (r && r.error && /timeout|timed out|header not found|missing trie|unavailable|internal error/i.test(r.error.message || '')) {
+          throw new Error('The ' + chain + ' RPC did not answer every question.');
         }
         // A reverted call is information, not an error: it usually means "not that kind of pool".
         if (r && typeof r.id === 'number') out[r.id] = (r.result && r.result !== '0x') ? r.result : null;
@@ -233,14 +282,27 @@ LP.positions = (function () {
       const ids = (await batchCall(chain, idCalls))
         .map((h) => (h ? toBig(word(h, 0)) : null)).filter((v) => v !== null);
 
-      const posCalls = ids.map((id) => ({ to: m.manager, data: SEL.positions + padNum(id) }));
-      const positions = await batchCall(chain, posCalls);
+      found.push(...await readIds(chain, m, ids, (id) => (m.staked ? {
+        staked: true, holder: m.address,
+        reward: { chain, address: REWARD.cake[chain], symbol: 'CAKE',
+          call: { to: m.address, data: SEL.pendingCake + padNum(id) } }
+      } : { holder: owner })));
 
-      positions.forEach((hex, i) => {
-        if (!hex) return;
+      if (count > take) {
+        found.push({ kind: 'truncated', dex: m.name, chain, total: count, shown: take });
+      }
+    }
+    return found;
+  }
+
+  /** Look up position ids in the manager that issued them. more(id) says who holds each one. */
+  async function readIds(chain, m, ids, more) {
+    const positions = await batchCall(chain, ids.map((id) => ({ to: m.manager, data: SEL.positions + padNum(id) })));
+    return positions.map((hex, i) => {
+        if (!hex) return null;
         const liquidity = toBig(word(hex, 7));
-        if (liquidity === 0n) return;          // closed, the NFT just has not been burned
-        found.push({
+        if (liquidity === 0n) return null;     // closed, the NFT just has not been burned
+        return Object.assign({
           kind: 'concentrated',
           dex: m.name,
           chain,
@@ -249,8 +311,8 @@ LP.positions = (function () {
           token1: '0x' + word(hex, 3).slice(24),
           manager: m.manager,
           factory: m.factory,
-          holder: m.staked ? m.address : owner,
-          staked: !!m.staked,
+          staked: false,
+          closed: m.closed || null,
           feeTier: m.slipstream ? null : Number(toBig(word(hex, 4))) / 10000,
           poolKey: Number(toBig(word(hex, 4))),
           slipstream: !!m.slipstream,
@@ -258,12 +320,50 @@ LP.positions = (function () {
           tickUpper: toInt24(word(hex, 6)),
           liquidity: liquidity.toString(),
           owedFees: (toBig(word(hex, 10)) > 0n || toBig(word(hex, 11)) > 0n)
-        });
-      });
+        }, more(ids[i]));
+    }).filter(Boolean);
+  }
 
-      if (count > take) {
-        found.push({ kind: 'truncated', dex: m.name, chain, total: count, shown: take });
-      }
+  let farmList = null;
+  async function farms() {
+    if (farmList) return farmList;
+    const res = await fetch('data/farms.json');
+    if (!res.ok) throw new Error('the farm list returned HTTP ' + res.status);
+    return (farmList = await res.json());
+  }
+
+  /**
+   * Positions staked in Aero's farms, and the Aerodrome and Velodrome ones before it.
+   *
+   * Each pool has a farm of its own and there is no contract to ask about all of them, so every
+   * farm is asked how many positions this address has in it. data/farms.json lists them; see
+   * tools/farms.mjs.
+   */
+  async function scanFarms(chain, owner, list) {
+    const found = [];
+    const asked = list.flatMap((f) => {
+      const m = (MANAGERS[chain] || []).find((x) => x.address.toLowerCase() === f.manager);
+      return m ? f.farms.map((to) => ({ to, m: Object.assign({ manager: m.address }, m) })) : [];
+    });
+    if (!asked.length) return found;
+    const counts = await LP.tokens.multicall(chain,
+      asked.map((f) => ({ to: f.to, data: SEL.stakedLength + padAddr(owner) })));
+    const mine = asked.filter((f, i) => counts[i] > 0n);
+    const lists = await batchCall(chain, mine.map((f) => ({ to: f.to, data: SEL.stakedValues + padAddr(owner) })));
+    for (let i = 0; i < mine.length; i++) {
+      const { to, m } = mine[i];
+      if (!lists[i]) throw new Error('a farm would not list its positions');
+      const total = Number(toBig(word(lists[i], 1)));
+      const ids = Array.from({ length: Math.min(total, MAX_NFTS) }, (_, k) => toBig(word(lists[i], 2 + k)));
+      found.push(...await readIds(chain, m, ids, (id) => ({
+        staked: true, holder: to,
+        // The farm keeps the swap fees and pays the owner in its token instead.
+        feesToFarm: true,
+        reward: Object.assign({ symbol: 'AERO' }, m.closed ? REWARD[m.name] : REWARD.aero, {
+          call: { to, data: m.closed ? SEL.earnedOld + padAddr(owner) + padNum(id)
+            : SEL.earned + padAddr(owner) + padNum(64) + padNum(1) + padNum(id) } })
+      })));
+      if (total > ids.length) found.push({ kind: 'truncated', dex: m.name, chain, total, shown: ids.length });
     }
     return found;
   }
@@ -401,7 +501,16 @@ LP.positions = (function () {
       ? await batchCall(chain, slip.map((p) => ({ to: p.pool, data: SEL.fee }))) : [];
     slip.forEach((p, i) => { if (fees[i]) p.feeTier = Number(toBig(word(fees[i], 0))) / 10000; });
 
+    const farmed = live.filter((p) => p.reward);
+    const earned = farmed.length ? await batchCall(chain, farmed.map((p) => p.reward.call)) : [];
+    farmed.forEach((p, i) => { p.rewards = earned[i] ? Number(toBig(word(earned[i], 0))) / 1e18 : null; });
+    if (errors && farmed.some((p) => p.rewards === null)) errors.push('Some farm rewards could not be read.');
+
     const usd = await tokenPrices(chain, tokens, errors || []);
+    const pay = {};
+    for (const c of new Set(farmed.map((p) => p.reward.chain))) {
+      pay[c] = await tokenPrices(c, farmed.filter((p) => p.reward.chain === c).map((p) => p.reward.address), errors || []);
+    }
 
     live.forEach((p, i) => {
       if (!slots[i] || dec[p.token0] === null || dec[p.token1] === null) return;
@@ -413,9 +522,15 @@ LP.positions = (function () {
       p.usd0 = $ ? $.usd0 : null;
       p.usd1 = $ ? $.usd1 : null;
       p.valueUsd = $ ? h.amount0 * $.usd0 + h.amount1 * $.usd1 : null;
-      p.fees0 = owed[i] ? Number(toBig(word(owed[i], 0))) / Math.pow(10, dec[p.token0]) : null;
-      p.fees1 = owed[i] ? Number(toBig(word(owed[i], 1))) / Math.pow(10, dec[p.token1]) : null;
+      p.fees0 = p.feesToFarm ? 0 : owed[i] ? Number(toBig(word(owed[i], 0))) / Math.pow(10, dec[p.token0]) : null;
+      p.fees1 = p.feesToFarm ? 0 : owed[i] ? Number(toBig(word(owed[i], 1))) / Math.pow(10, dec[p.token1]) : null;
       p.feesUsd = $ && p.fees0 !== null ? p.fees0 * $.usd0 + p.fees1 * $.usd1 : null;
+      if (p.reward) {
+        p.rewardUsd = (pay[p.reward.chain][p.reward.address] || {}).usd || null;
+        p.rewardsUsd = p.rewardUsd && p.rewards !== null ? p.rewards * p.rewardUsd : null;
+      }
+      // Out of range nothing is earned, and nothing is earned in a farm that has shut either.
+      p.idle = !h.inRange || !!(p.staked && p.closed);
     });
     return list;
   }
@@ -497,6 +612,10 @@ LP.positions = (function () {
     let all = [];
     try { all = await scanConcentrated(chain, owner, null, errors); }
     catch (e) { errors.push(e.message || String(e)); }
+    if (LP.tokens) {
+      try { all = all.concat(await scanFarms(chain, owner, (await farms()).chains[chain] || [])); }
+      catch (e) { errors.push('Aero farms could not be read: ' + (e.message || e)); }
+    }
     const live = all.filter((p) => p.kind === 'concentrated');
     try { await enrich(chain, live, errors); }
     catch (e) { errors.push('Values could not be read: ' + (e.message || e)); }
@@ -752,6 +871,6 @@ LP.positions = (function () {
 
   const chains = () => Object.keys(RPC);
 
-  return { scan, scanAll, batchCall, tokenPrices, depth, tryDepth, STATE_VIEW, readChain, enrich, holdings, dollarPrices, holders, FARMS, scanConcentrated, scanLpTokens, candidatePools, resolveSymbols, decodeSymbol, chains, RPC, MANAGERS,
+  return { scan, scanAll, batchCall, tokenPrices, depth, tryDepth, STATE_VIEW, readChain, enrich, holdings, dollarPrices, holders, FARMS, scanConcentrated, scanFarms, scanLpTokens, candidatePools, resolveSymbols, decodeSymbol, chains, RPC, MANAGERS,
            MAX_NFTS, MAX_POOLS, _enc: { padAddr, padNum, word, toInt24, toBig } };
 })();
