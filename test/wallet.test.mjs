@@ -229,12 +229,79 @@ suite('nodes — a second one is asked when the first fails');
     Object.values(LP.positions.RPC).every((u) => csp.includes(u)));
 }
 
+suite('lending — the bundled list');
+{
+  const d = JSON.parse(src('data/lending.json'));
+  const { LP } = load(['util', 'positions', 'tokens', 'lending']);
+  check('every chain that is read has a lending market', LP.positions.chains().every((c) => (d.chains[c] || []).length));
+  const all = Object.values(d.chains).flat();
+  check('Aave markets name a receipt and a debt token, the others one of each', all.every((p) =>
+    p.markets.every((m) => m.length === (p.kind === 'aave' ? 5 : 4) && m.slice(2).every((a) => /^0x[0-9a-f]{40}$/.test(a) && !/^0x0+$/.test(a)) &&
+      m[0] && m[1] >= 0 && m[1] <= 36)));
+  const receipts = LP.lending.receipts(d);
+  check('no receipt is also on the token list, where it would count twice', Object.entries(list.chains).every(([c, l]) =>
+    l.every((t) => !receipts.has(c + ':' + t[0]))));
+}
+
+suite('lending — what is owed');
+{
+  const { LP } = load(['util', 'positions', 'tokens', 'lending']);
+  const a = (c) => '0x' + c.repeat(40);
+  const aave = { name: 'Aave v3', kind: 'aave', pool: a('a'), oracle: a('b'), markets: [['USDC', 6, a('1'), a('2'), a('3')], ['WETH', 18, a('4'), a('5'), a('6')]] };
+  const venus = { name: 'Venus', kind: 'compound', pool: a('c'), oracle: a('d'), vai: a('e'), markets: [['USDT', 18, a('7'), a('8')]] };
+  let answer, account;
+  LP.tokens.multicall = async (c, calls) => calls.map((x) => { const k = x.to[2] + ':' + x.data.slice(0, 10) + (x.to === a('b') ? x.data.slice(-1) : ''); return k in answer ? answer[k] : 0n; });
+  LP.positions.batchCall = async (c, calls) => calls.map((x) => (account[x.to[2]] ? '0x' + account[x.to[2]].map(pad).join('') : null));
+
+  // 2 ether at $2,000 against $1,000 of USDC, with 80% of the ether counting: health factor 3.2.
+  answer = { '5:0x70a08231': 2n * 10n ** 18n, '3:0x70a08231': 1000n * 10n ** 6n, 'b:0xb3596f071': 10n ** 8n, 'b:0xb3596f074': 2000n * 10n ** 8n };
+  account = { a: [4000n * 10n ** 8n, 1000n * 10n ** 8n, 0, 8000, 7500, 32n * 10n ** 17n], c: [0, 0, 0] };
+  let r = await LP.lending.readChain('bsc', OWNER, [aave, venus]);
+  check('a protocol with nothing in it is not a row', r.accounts.length === 1 && !r.errors.length);
+  near('what is owed comes off what is lent', r.accounts[0].netUsd, 3000, 1e-6);
+  near('the fall before liquidation follows from the health factor', r.accounts[0].cushion, (1 - 1 / 3.2) * 100, 1e-9);
+  account.a[1] = 2000n * 10n ** 8n;
+  r = await LP.lending.readChain('bsc', OWNER, [aave, venus]);
+  check('a debt Aave counts and the list does not is reported', /more debt/.test(r.errors.join()));
+
+  // Shares worth 1.5 each, and VAI on top of the debt.
+  answer = { '8:0x70a08231': 200n * 10n ** 18n, '8:0x182df0f5': 15n * 10n ** 17n, '8:0x95dd9193': 100n * 10n ** 18n, 'd:0xfc57d4df': 10n ** 18n, 'e:0x78c2f922': 20n * 10n ** 18n };
+  account = { a: [0, 0, 0, 0, 0, 2n ** 256n - 1n], c: [0, 120n * 10n ** 18n, 0] };
+  r = await LP.lending.readChain('bsc', OWNER, [aave, venus]);
+  const v = r.accounts[0];
+  near('a share is worth its exchange rate', v.lentUsd, 300, 1e-9);
+  near('minted VAI is a debt', v.owedUsd, 120, 1e-9);
+  near('the collateral supports the debt plus what is unused', v.cushion, 50, 1e-9);
+  account.c = [0, 0, 30n * 10n ** 18n];
+  check('a shortfall leaves no room at all', (await LP.lending.readChain('bsc', OWNER, [aave, venus])).accounts[0].cushion === 0);
+  answer['d:0xfc57d4df'] = 0n;
+  r = await LP.lending.readChain('bsc', OWNER, [aave, venus]);
+  check('a missing price is said, not counted as zero dollars', r.accounts[0].lent[0].valueUsd === null && /no price/.test(r.errors.join()));
+  answer['8:0x95dd9193'] = null;
+  let err = null;
+  await LP.lending.readChain('bsc', OWNER, [aave, venus]).catch((e) => { err = e; });
+  check('a debt that could not be read is an error, never a zero', /could not be read/.test(err && err.message));
+  check('no debt means no distance to measure', LP.lending.cushion(100, 0) === null && LP.lending.cushion(0, 5) === 0);
+}
+
+suite('history — loans');
+{
+  const { LP } = load(['util', 'history']);
+  const H = LP.history, day = (n) => new Date(2026, 11, n, 12).getTime();
+  shared.mem['poollens.history.v1'] = JSON.stringify({ [OWNER]: { days: { '2026-12-01': [100, 1, 10] }, seen: {} } });
+  check('a day from before loans were read has none, rather than zero', H.rows(OWNER)[0].lending === null && H.rows(OWNER)[0].total === 111);
+  H.record(OWNER, { pools: 100, fees: 1, tokens: 60, lending: -50 }, [], day(2));
+  near('a loan that arrived as tokens does not make the total grow', H.rows(OWNER)[1].total, 111, 1e-9);
+  check('the change of method is stated', /leave out what was lent and owed/.test(H.render(OWNER, null)) && /Not read/.test(H.render(OWNER, null)));
+  check('the download leaves that day blank', H.csv(OWNER).split('\n')[1] === '2026-12-01,100,1,10,,111.00');
+}
+
 suite('wallet — the page');
 {
   const page = src('book.html');
   const at = (f) => page.indexOf(`js/${f}.js`);
-  check('scripts load before the panel that needs them', ['wallet', 'positions', 'tokens', 'history'].every((f) => at(f) > 0 && at(f) < at('scanui')));
-  check('the only wallet request in the code is the address', (['wallet', 'scanui', 'tokens', 'history', 'positions'].map((f) => src(`js/${f}.js`)).join('')
+  check('scripts load before the panel that needs them', ['wallet', 'positions', 'tokens', 'lending', 'history'].every((f) => at(f) > 0 && at(f) < at('scanui')));
+  check('the only wallet request in the code is the address', (['wallet', 'scanui', 'tokens', 'lending', 'history', 'positions'].map((f) => src(`js/${f}.js`)).join('')
     .match(/method: 'eth_(?!call)[A-Za-z]+'/g) || []).join() === "method: 'eth_requestAccounts'");
   // The remembered wallet is read on arrival, so someone pasting another is usually ahead of it.
   const { LP } = load(['util', 'positions', 'tokens', 'history', 'wallet', 'scanui']);

@@ -65,16 +65,21 @@ jobs:
         continue-on-error: true
         run: node tools/farms.mjs
 
+      # Lending markets, so a loan in a newly listed coin is not missed.
+      - name: Rebuild the lending list
+        continue-on-error: true
+        run: node tools/lending.mjs
+
       - name: Make sure the app still works with the regenerated data
         run: npm test
 
       - name: Commit the regenerated data
         run: |
-          if [[ -n "$(git status --porcelain js/categories.js data/token-vol.json data/tokens.json data/farms.json)" ]]; then
+          if [[ -n "$(git status --porcelain js/categories.js data/token-vol.json data/tokens.json data/farms.json data/lending.json)" ]]; then
             git config user.name  "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add js/categories.js data/token-vol.json data/tokens.json data/farms.json
-            git commit -m "chore: refresh category map, token volatility, token and farm lists [skip ci]"
+            git add js/categories.js data/token-vol.json data/tokens.json data/farms.json data/lending.json
+            git commit -m "chore: refresh category map, token volatility, token, farm and lending lists [skip ci]"
             git push
           else
             echo "Nothing changed."

@@ -661,6 +661,15 @@ LP.handbook = (function () {
         neither rewards nor swap fees. The old pools still trade, so unstaked it would earn fees
         again.</p>
 
+        <h3>Lending</h3>
+        <p>Coins lent on Aave v3, Venus or Moonwell leave your wallet, and coins you borrow arrive
+        in it looking like your own. The page reads both and takes what you owe off the total. It
+        also says how far your collateral can fall against the debt before the protocol may sell
+        it, and marks the loan when that is under 10%. The prices used are the protocol's, because
+        those are the ones that decide.</p>
+        <p>Only the main market of each is read. Morpho, Compound and the isolated pools of Venus
+        are not, so a loan there is missing from the total.</p>
+
         <h3>Your other tokens</h3>
         <p>A chain cannot be asked what an address owns, only whether it owns a given token. So the
         page checks about 2,200 tokens from the public Uniswap and PancakeSwap lists, the chain's

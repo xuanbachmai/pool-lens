@@ -497,6 +497,11 @@ Aero has one per pool and no index of who is in which, so all 1,244 are asked th
 Aerodrome and Velodrome became Aero on 22 October 2026 and their farms stopped paying that day, so a
 position still staked in one is flagged as earning nothing.
 
+**Lending** (`js/lending.js`, markets in `data/lending.json`, built weekly by `tools/lending.mjs`). The main
+markets of Aave v3 on all six chains, Venus on BSC and Moonwell on Base and OP Mainnet. What is owed
+comes off the total, because borrowed coins otherwise look like the owner's. Prices and the distance
+to liquidation come from the protocol's own oracle and account figures.
+
 **Tokens** (`js/tokens.js`). About 2,200 balances are read through Multicall3 in a dozen requests.
 What to ask for comes from `data/tokens.json`, built by `tools/token-list.mjs` from the public
 Uniswap and PancakeSwap lists and kept only where the contract agrees about its decimals. A token
@@ -508,7 +513,7 @@ each position's first amounts and the fees built up since are kept, which gives 
 holding from the contract's own figures.
 
 Everything stays in this browser until **Forget it** is pressed. The nodes it asks do see the
-address. Not covered: Uniswap v4 positions, positions inside vaults, lending, and tokens on neither
+address. Not covered: Uniswap v4 positions, positions inside vaults, other lenders, and tokens on neither
 list.
 
 ## Your book

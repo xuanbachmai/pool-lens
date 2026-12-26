@@ -27,6 +27,7 @@ LP.scanui = (function () {
     progress: '',
     result: null,
     tokens: null,         // null while they are being read
+    lending: null,        // read alongside the tokens
     note: null,           // why today was not written down
     forgetting: false,
     run: 0,               // so a slow scan of one address cannot overwrite a later one
@@ -46,8 +47,8 @@ LP.scanui = (function () {
 
     return `<section class="card scan">
       <h3>What this wallet holds</h3>
-      <p class="muted">Reads pool positions and tokens on ${LP.positions.chains().length} chains: what each
-      is worth, whether a pool is still earning, and the fees waiting for you.</p>
+      <p class="muted">Reads pool positions, tokens and loans on ${LP.positions.chains().length} chains: what
+      each is worth, whether a pool is still earning, and what is waiting for you.</p>
 
       <div class="scan-controls">
         ${LP.wallet.available() ? `<button class="btn" id="scanConnect" type="button"
@@ -67,33 +68,60 @@ LP.scanui = (function () {
 
       ${w.error ? `<p class="scan-error" role="alert">${esc(w.error)}</p>` : ''}
       ${busy ? `<p class="muted scan-progress" role="status">${esc(local.progress || 'Reading the chains…')}</p>` : ''}
-      ${local.state === 'done' ? renderSummary(addr) + renderResult(local.result) + renderTokens() +
+      ${local.state === 'done' ? renderSummary(addr) + renderResult(local.result) + renderLending() + renderTokens() +
         renderSweep() + renderLimits() : ''}
     </section>`;
   }
 
   /** The whole wallet in four figures, then the days before this one. */
   function renderSummary(addr) {
-    const u = U(), r = local.result, t = local.tokens;
+    const u = U(), r = local.result, t = local.tokens, l = local.lending;
     const all = r.positions, out = all.filter((p) => p.idle);
     const unpriced = all.filter((p) => !(p.valueUsd >= 0) || p.valueUsd === null).length;
     const pools = sum(all, 'valueUsd'), farm = sum(all, 'rewardsUsd');
     const fees = sum(all, 'feesUsd') + farm;
     const held = t ? sum(t.tokens, 'valueUsd') : 0;
+    const accounts = l ? l.accounts : [], lent = sum(accounts, 'lentUsd'), owed = sum(accounts, 'owedUsd');
+    const problems = r.errors.concat(t ? t.errors : [], l ? l.errors : []);
     const priced = t ? t.tokens.filter((x) => x.valueUsd !== null).length : 0;
-    return `${renderProblems(r.errors.concat(t ? t.errors : []))}
+    return `${renderProblems(problems)}
       <div class="metrics">
-        ${metric('Everything found', t ? u.usd(pools + fees + held) : 'Reading…', !t ? 'tokens are still being read'
-          : r.errors.length || t.errors.length ? 'part of it could not be read' : 'pools, fees and tokens')}
+        ${metric('Everything found', t ? u.usd(pools + fees + held + lent - owed) : 'Reading…', !t ? 'tokens and loans are still being read'
+          : problems.length ? 'part of it could not be read' : owed >= DUST ? 'after taking off what is owed' : 'pools, fees and tokens' + (lent >= DUST ? ', and lending' : ''))}
         ${metric('In pools', u.usd(pools), all.length + ' position' + (all.length === 1 ? '' : 's') +
           (unpriced ? ', ' + unpriced + ' without a price' : ''))}
         ${metric('Fees and rewards to collect', u.usd(fees), farm > 0 ? u.usd(farm) + ' of it farm rewards' : '')}
         ${metric('Other tokens', t ? u.usd(held) : 'Reading…', t ? priced + ' with a price' : '')}
+        ${lent >= DUST || owed >= DUST ? metric('Lending', u.usd(lent - owed), u.usd(lent) + ' lent, ' + u.usd(owed) + ' owed') : ''}
         ${all.length ? metric('Not earning', out.length + ' of ' + all.length,
           out.length ? u.usd(sum(out, 'valueUsd')) + ' out of range or in a closed farm' : 'every pool is earning',
           out.length ? 'weak' : 'good') : ''}
       </div>
       ${t ? LP.history.render(addr, local.note) : ''}`;
+  }
+
+  /** One row per protocol and chain, since that is what one liquidation takes from. */
+  function renderLending() {
+    const l = local.lending, u = U();
+    if (!l) return '';
+    const main = l.accounts.filter((a) => a.lentUsd >= DUST || a.owedUsd >= DUST);
+    if (!main.length) return '';
+    const names = (list) => list.filter((x) => x.valueUsd === null || x.valueUsd >= DUST).map((x) =>
+      (x.amount >= 1000 ? u.int(x.amount) : u.price(x.amount)) + ' ' + esc(x.symbol)).join(', ');
+    return `<h4>Lending</h4>
+      <div class="pf-list">${main.map((a) => {
+        const owes = a.owedUsd >= DUST, near = owes && a.cushion < NEAR;
+        return `<div class="pf-row ${near ? 'urgent' : ''}"><div class="pf-main">
+          <div class="pf-name"><strong>${esc(a.name)}</strong><span class="pf-tags">
+            <span class="tag">${esc(label(a.chain))}</span>
+            ${near ? '<span class="pill weak">close to liquidation</span>' : owes ? '' : '<span class="pill good">earning</span>'}</span></div>
+          <div class="pf-numbers">
+            ${a.lentUsd >= DUST ? `<span><em>lent</em> ${u.usd(a.lentUsd)}: ${names(a.lent)}</span>` : ''}
+            ${owes ? `<span><em>owed</em> <b class="down">${u.usd(a.owedUsd)}</b>: ${names(a.owed)}</span>` : ''}</div>
+          ${!owes ? '' : `<p class="muted">${a.cushion > 0 ? `The collateral can fall ${u.pct(a.cushion, a.cushion < NEAR ? 1 : 0)}
+            against the debt before it can be liquidated.` : 'This loan can be liquidated now.'}</p>`}
+        </div><div class="pf-net"><span>${u.usd(a.netUsd)}</span></div></div>`;
+      }).join('')}</div>`;
   }
 
   function renderTokens() {
@@ -118,6 +146,7 @@ LP.scanui = (function () {
 
   const sum = (list, k) => list.reduce((a, p) => a + (p[k] || 0), 0);
   const DUST = 1;       // dollars
+  const NEAR = 10;      // percent the collateral can still fall
 
   function renderResult(r) {
     const u = U();
@@ -244,7 +273,9 @@ LP.scanui = (function () {
     return `<p class="fineprint"><strong>What this cannot see.</strong> Uniswap v4, whose contract
       does not list what an address owns. Anything inside a vault or auto-compounder. Any DEX other
       than Uniswap v3, PancakeSwap v3, Aero, Aerodrome and Velodrome, and of the last three only
-      their concentrated pools. A farm opened in the last week. Money lent, borrowed or staked elsewhere. Tokens that are not on the public
+      their concentrated pools. A farm opened in the last week. Lending outside the
+      main markets of Aave v3, Venus and Moonwell, which leaves out Morpho, Compound and Venus's
+      isolated pools. Coins staked with a validator or locked for votes. Tokens that are not on the public
       Uniswap or PancakeSwap lists and not in one of your pools, which also keeps scam airdrops
       out. Balances come from public nodes, which see the address; prices come from
       DexScreener, which sees only the tokens.</p>`;
@@ -273,6 +304,7 @@ LP.scanui = (function () {
     local.state = 'scanning';
     local.progress = '';
     local.tokens = null;
+    local.lending = null;
     local.note = null;
     local.forgetting = false;
     local.sweep = { chain: local.sweep.chain, state: 'idle', result: null, error: null };
@@ -291,15 +323,20 @@ LP.scanui = (function () {
     onChange();
 
     // After the pools, not beside them: both ask the same public nodes, which count requests.
-    let tokens;
-    try { tokens = await LP.tokens.scanAll(addr, result.positions); }
-    catch (e) { tokens = { tokens: [], checked: 0, errors: [{ chain: 'Tokens', message: e.message || String(e) }] }; }
+    const failed = (what, e) => [{ chain: what, message: e.message || String(e) }];
+    const [tokens, lending] = await Promise.all([
+      LP.tokens.scanAll(addr, result.positions).catch((e) => ({ tokens: [], checked: 0, errors: failed('Tokens', e) })),
+      LP.lending.scanAll(addr).catch((e) => ({ accounts: [], receipts: new Set(), errors: failed('Lending', e) }))
+    ]);
     if (run !== local.run) return;
-    local.tokens = tokens;
-    const whole = !result.errors.length && !tokens.errors.length && result.positions.every((p) => p.price > 0);
+    // A pool can hold a lending receipt, which puts that token on the list of things to check.
+    tokens.tokens = tokens.tokens.filter((t) => !lending.receipts.has(t.chain + ':' + t.address));
+    Object.assign(local, { tokens, lending });
+    const whole = !result.errors.length && !tokens.errors.length && !lending.errors.length && result.positions.every((p) => p.price > 0);
     if (!whole) local.note = 'This reading was not written down, because part of the wallet could not be read.';
     LP.history.record(addr, whole ? { pools: sum(result.positions, 'valueUsd'),
-      fees: sum(result.positions, 'feesUsd') + sum(result.positions, 'rewardsUsd'), tokens: sum(tokens.tokens, 'valueUsd') } : null,
+      fees: sum(result.positions, 'feesUsd') + sum(result.positions, 'rewardsUsd'), tokens: sum(tokens.tokens, 'valueUsd'),
+      lending: sum(lending.accounts, 'netUsd') } : null,
       result.positions, result.at);
     onChange();
   }
@@ -308,7 +345,7 @@ LP.scanui = (function () {
     LP.history.clear(LP.wallet.address());
     LP.wallet.forget();
     local.run++;
-    Object.assign(local, { state: 'idle', result: null, tokens: null, note: null, forgetting: false });
+    Object.assign(local, { state: 'idle', result: null, tokens: null, lending: null, note: null, forgetting: false });
     onChange();
   }
 

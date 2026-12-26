@@ -59,7 +59,7 @@ LP.history = (function () {
 
   /**
    * Write down a reading.
-   * @param r {at, pools, fees, tokens} in dollars, or null when the reading was incomplete, in
+   * @param r {pools, fees, tokens, lending} in dollars, lending being lent less owed, or null when the reading was incomplete, in
    *   which case the positions that were read still move forward and no day is written
    */
   function record(addr, r, positions, at) {
@@ -68,7 +68,7 @@ LP.history = (function () {
       if (readable(p)) mine.seen[idOf(p)] = carry(mine.seen[idOf(p)], p, at);
     }
     if (r) {
-      mine.days[dayOf(at)] = [r.pools, r.fees, r.tokens].map((v) => Math.round(v * 100) / 100);
+      mine.days[dayOf(at)] = [r.pools, r.fees, r.tokens, r.lending || 0].map((v) => Math.round(v * 100) / 100);
       const keys = Object.keys(mine.days).sort();
       keys.slice(0, Math.max(0, keys.length - MAX_DAYS)).forEach((k) => delete mine.days[k]);
       // A complete reading that no longer has a position means the position is gone.
@@ -83,7 +83,9 @@ LP.history = (function () {
   function rows(addr) {
     const d = of(read(), addr).days;
     return Object.keys(d).sort().map((day) => ({ day, t: Date.parse(day + 'T12:00:00'),
-      pools: d[day][0], fees: d[day][1], tokens: d[day][2], total: d[day][0] + d[day][1] + d[day][2] }));
+      pools: d[day][0], fees: d[day][1], tokens: d[day][2],
+      // Days written before loans were read have no fourth figure, which is not the same as zero.
+      lending: d[day].length > 3 ? d[day][3] : null, total: d[day].reduce((a, v) => a + v, 0) }));
   }
 
   /**
@@ -109,8 +111,8 @@ LP.history = (function () {
     return true;
   }
 
-  const csv = (addr) => 'date,in_pools_usd,fees_to_collect_usd,tokens_usd,total_usd\n' +
-    rows(addr).map((r) => [r.day, r.pools, r.fees, r.tokens, r.total.toFixed(2)].join(',')).join('\n') + '\n';
+  const csv = (addr) => 'date,in_pools_usd,fees_to_collect_usd,tokens_usd,lent_less_owed_usd,total_usd\n' +
+    rows(addr).map((r) => [r.day, r.pools, r.fees, r.tokens, r.lending === null ? '' : r.lending, r.total.toFixed(2)].join(',')).join('\n') + '\n';
 
   /* ------------------------------------------------------------------ chart */
 
@@ -140,18 +142,21 @@ LP.history = (function () {
         they compare with holding from then on. A day is only recorded if you open this page.</p></div>`;
     }
     const a = list[0], b = list[list.length - 1], d = b.total - a.total;
+    const loans = list.some((r) => r.lending), since = list.find((r) => r.lending !== null);
     return `<div class="hist">
       <h4>Day by day</h4>
       ${warn}
       <p class="muted">${u.usd(b.total)} on ${nice(b.t)}, ${Math.abs(d) < 0.005 ? 'the same as' :
         u.usd(Math.abs(d)) + (d > 0 ? ' more than' : ' less than')} on ${nice(a.t, true)}. Money you add or take out
-        moves this line too, so it shows what you have, not what you made.</p>
+        moves this line too, so it shows what you have, not what you made.${loans && since !== a ? ` Loans are counted from
+        ${nice(since.t)}; the days before leave out what was lent and owed.` : ''}</p>
       <div class="hist-chart" id="histChart"></div>
       <details><summary>Show the ${list.length} days as a table</summary>
         <div class="table-scroll"><table><thead><tr><th>Day</th><th class="num">In pools</th>
-          <th class="num">Fees and rewards</th><th class="num">Tokens</th><th class="num">Total</th></tr></thead>
+          <th class="num">Fees and rewards</th><th class="num">Tokens</th>${loans ? '<th class="num">Lending</th>' : ''}<th class="num">Total</th></tr></thead>
         <tbody>${list.slice().reverse().map((r) => `<tr><td>${nice(r.t, true)}</td><td class="num">${u.usd(r.pools)}</td>
           <td class="num">${u.usd(r.fees)}</td><td class="num">${u.usd(r.tokens)}</td>
+          ${loans ? `<td class="num">${r.lending === null ? 'Not read' : u.usd(r.lending)}</td>` : ''}
           <td class="num">${u.usd(r.total)}</td></tr>`).join('')}</tbody></table></div>
         <button class="btn secondary" id="histCsv" type="button">Download CSV</button>
       </details>
@@ -212,7 +217,7 @@ LP.history = (function () {
       now.setAttribute('cx', x); now.setAttribute('cy', Y(r.total)); now.setAttribute('visibility', 'visible');
       tip.hidden = false;
       tip.innerHTML = `<strong>${u.usd(r.total)}</strong><span>${nice(r.t, true)}</span>
-        <span>In pools ${u.usd(r.pools)}</span><span>Fees ${u.usd(r.fees)}</span><span>Tokens ${u.usd(r.tokens)}</span>`;
+        <span>In pools ${u.usd(r.pools)}</span><span>Fees ${u.usd(r.fees)}</span><span>Tokens ${u.usd(r.tokens)}</span>${r.lending ? `<span>Lending ${u.usd(r.lending)}</span>` : ''}`;
       const w = tip.offsetWidth;
       tip.style.left = Math.max(0, Math.min(W - w, x + (x > W / 2 ? -w - 12 : 12))) + 'px';
     };
