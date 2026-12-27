@@ -152,10 +152,9 @@ LP.v4 = (function () {
     return ids.filter((_, i) => who[i] === me);
   }
 
-  /** One question to a node with a long memory. */
-  const node = (chain, method, params) => again(async (attempt) => {
-    const nodes = CHAINS[chain].past;
-    const res = await fetch(nodes[attempt % nodes.length][0], { method: 'POST', headers: { 'content-type': 'application/json' },
+  /** One question to one of these nodes. */
+  const node = (urls, method, params) => again(async (attempt) => {
+    const res = await fetch(urls[attempt % urls.length], { method: 'POST', headers: { 'content-type': 'application/json' },
       signal: typeof AbortSignal === 'undefined' ? undefined : AbortSignal.timeout(6000),
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
     const j = await res.json();
@@ -165,14 +164,14 @@ LP.v4 = (function () {
 
   /** Position numbers sent to the address within a few blocks. */
   async function sentTo(chain, owner, g) {
-    const r = await node(chain, 'eth_getLogs', [{ address: CHAINS[chain].manager, topics: [TRANSFER, null, '0x' + enc().padAddr(owner)],
+    const r = await node(CHAINS[chain].past.map((n) => n[0]), 'eth_getLogs', [{ address: CHAINS[chain].manager, topics: [TRANSFER, null, '0x' + enc().padAddr(owner)],
       fromBlock: '0x' + (g.lo + 1).toString(16), toBlock: '0x' + g.hi.toString(16) }]);
     return [...new Set(r.map((l) => Number(BigInt(l.topics[3]))))];
   }
 
   async function searchPast(chain, owner, count, next, most, found) {
     // Asked of the node itself: on Robinhood Chain a contract is told Ethereum's block number.
-    const head = parseInt(await node(chain, 'eth_blockNumber', []), 16);
+    const head = parseInt(await node([P().RPC[chain], P().BACKUP[chain] || CHAINS[chain].past[0][0]], 'eth_blockNumber', []), 16);
     if (!(head > 1)) throw new Error('the node did not say which block it is at.');
     const end = Date.now() + PATIENCE;
     const round = Math.min(PROBES, Math.max(12, 2 * CHAINS[chain].past[0][1]));

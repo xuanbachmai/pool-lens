@@ -213,7 +213,8 @@ LP.scanui = (function () {
     const u = U();
     const f = facing(p);
     const known = p.lo > 0;
-    const full = known && f.hi / f.lo > 1e6;
+    // A range can be that wide and still start at the price, so it has to be in range as well.
+    const full = known && f.hi / f.lo > 1e6 && p.inRange;
     const vs = LP.history.versus(LP.wallet.address(), p, local.result.at);
     return `
       <div class="pf-row ${p.idle ? 'urgent' : ''}">
@@ -233,7 +234,7 @@ LP.scanui = (function () {
             : (full ? '' : renderBar(f, p.inRange)) + `<div class="pf-numbers">
             <span>${full ? 'covers the full range' : '<em>range</em> ' + u.price(f.lo) + ' to ' + u.price(f.hi)}</span>
             <span><em>now</em> ${u.price(f.now)} ${esc(f.b || '')}</span>
-            ${p.feesUsd > 0 ? '<span><em>fees to collect</em> <b class="up">' + u.usd(p.feesUsd) + '</b></span>' : ''}
+            ${p.feesUsd >= 0.01 ? '<span><em>fees to collect</em> <b class="up">' + u.usd(p.feesUsd) + '</b></span>' : ''}
             ${p.rewards > 0 ? '<span><em>rewards to collect</em> <b class="up">' + (p.rewardsUsd === null ? '' : u.usd(p.rewardsUsd) + ' ') +
               '</b>' + u.price(p.rewards) + ' ' + esc(p.reward.symbol) + '</span>' : ''}
             ${vs ? '<span><em>against holding since ' + new Date(vs.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) +
