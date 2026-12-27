@@ -115,6 +115,8 @@ LP.ui = (function () {
     state.target = target;
 
     if (target.kind === 'none') {
+      // A name rather than a link: the search page is where names are looked up.
+      if (input && !/^https?:|^www\./i.test(input)) { location.href = 'explore.html#s=' + encodeURIComponent(input); return; }
       clearResults();
       setStatus('error', '<strong>Could not read that link.</strong> ' + esc(target.reason));
       return;

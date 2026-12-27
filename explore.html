@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Where the yield is — by category and chain</title>
+<title>Search tokens, pools, protocols and chains</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -16,6 +16,7 @@
    * Layout: a summary strip, then one sortable table that re-groups along whichever dimension
    * is selected. Everything here reads from the shared tokens in css/app.css.
    */
+  #mkForm { margin-top: var(--s-5); max-width: 760px; }
   .ex-dims { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
   .ex-dims .btn { padding: 8px 14px; font-size: var(--t-xs); }
   .ex-dims .btn.on { background: var(--accent-fill); color: #fff; border-color: var(--accent-fill); }
@@ -72,7 +73,20 @@
       </nav>
       <span class="nav-auth" id="authSlot"></span>
     </div>
-    <h1>Where the yield is</h1>
+    <h1>Search the market</h1>
+    <p>Find a token, a pool, a protocol or a chain by name, symbol or address.</p>
+    <form class="hero-search" id="mkForm" role="search">
+      <input id="mkQ" type="text" spellcheck="false" autocomplete="off" aria-label="Search tokens, pools, protocols and chains"
+        placeholder="PEPE, Morpho, lending, Base…">
+      <button class="btn" type="submit">Search</button>
+    </form>
+  </header>
+
+  <div id="mkResults" class="hidden"></div>
+
+  <div id="exBrowse">
+  <div class="ex-head">
+    <h2>Where the yield is</h2>
     <p>The whole DefiLlama universe grouped the way it is actually organised — by what a protocol
     does, and by the chain it does it on. Medians, not averages: one pool quoting four figures
     moves a mean and tells you nothing about the category it sits in.</p>
@@ -83,7 +97,7 @@
       <button class="btn secondary" data-dim="chain">By chain</button>
       <button class="btn secondary" data-dim="project">By protocol</button>
     </div>
-  </header>
+  </div>
 
   <div id="exStatus" class="status" role="status">Loading the pool universe from DefiLlama…</div>
 
@@ -117,6 +131,7 @@
       have to watch.</p>
     </section>
   </main>
+  </div>
 
 </div>
 
@@ -133,7 +148,11 @@
 <script src="js/fees.js"></script>
 <script src="js/categories.js"></script>
 <script src="js/llama.js"></script>
+<script src="js/parse.js"></script>
+<script src="js/api.js"></script>
+<script src="js/market.js"></script>
 <script src="js/explore.js"></script>
+<script src="js/search.js"></script>
 <script src="js/figuretext.js"></script>
 </body>
 </html>

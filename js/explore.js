@@ -65,6 +65,7 @@ LP.explore = (function () {
 
     readHash();
     draw();
+    if (LP.search) LP.search.render();      // the pool counts in the results come from this data
   }
 
   /** Carry the selection into the screener as its own filter. */
@@ -99,7 +100,8 @@ LP.explore = (function () {
   function draw() {
     const rows = LP.llama.breakdown(state.dim, {});
     state.rows = rows;
-    location.hash = 'dim=' + state.dim;
+    // Replaced, not pushed, so Back leaves the page. A search owns the address while there is one.
+    if (!(LP.search && LP.search.active())) history.replaceState(null, '', '#dim=' + state.dim);
 
     const lab = LABELS[state.dim];
     $('exTitle').textContent = lab.title;

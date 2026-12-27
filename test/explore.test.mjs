@@ -54,6 +54,51 @@ check('every group name is non-empty',
   check('no category is listed in two groups', dupe === null, 'duplicate: ' + dupe);
 }
 
+/* ------------------------------------------------------------------- search */
+
+suite('search — the bundled index');
+{
+  const d = JSON.parse(readFileSync(join(HERE, '..', 'data', 'market.json'), 'utf8'));
+  check('it holds the whole list, not a selection', d.protocols.length > 5000 && d.chains.length > 300);
+  check('every protocol has a name, a real category and real chains', d.protocols.every((p) =>
+    p[0] && d.categories[p[1]] && p[2] >= 0 && p[3].every((i) => d.chains[i])));
+}
+
+suite('search — names and pools');
+{
+  const pair = (o) => Object.assign({ chainId: 'ethereum', dexId: 'uniswap', url: 'https://dexscreener.com/ethereum/' + o.pairAddress,
+    baseToken: { address: '0xAA', symbol: 'PEPE', name: 'Pepe' }, quoteToken: { address: '0xBB', symbol: 'WETH', name: 'Wrapped Ether' },
+    priceUsd: '2', liquidity: { usd: 5e5 }, volume: { h24: 4e5 }, priceChange: { h24: -3 } }, o);
+  let gtDown = false;
+  const LP = loadLP(['util', 'parse', 'api', 'market'], { setTimeout: (f) => setTimeout(f, 0), fetch: async (url) => {
+    const ok = (v) => ({ ok: true, status: 200, json: async () => v });
+    if (url === 'data/market.json') return ok({ asOf: '2026-12-27', categories: ['Dexs', 'Lending'],
+      chains: [['Ethereum', 9e10, 'ETH'], ['Base', 5e9, '']],
+      protocols: [['Aave V3', 1, 1e10, [0, 1]], ['Based Money', 0, 9e9, [1]], ['Morpho Blue', 1, 4e9, [1]], ["JPEG'd", 1, 10, [0], 'jpegd']] });
+    if (url.includes('dexscreener')) return ok({ pairs: [
+      pair({ pairAddress: '0xF1', liquidity: { usd: 2e9 }, volume: { h24: 1e5 }, chainId: 'solana', baseToken: { address: 'FakeMint', symbol: 'PEPE', name: 'Pepe' } }),
+      pair({ pairAddress: '0xF2' }), pair({ pairAddress: '0xF3', liquidity: { usd: 9e6 }, volume: { h24: 20 } })] });
+    if (gtDown) throw new Error('limit');
+    return ok({ data: [{ id: 'polygon_pos_0xf9', attributes: { address: '0xF9', name: 'PEPE / WPOL 0.3%', reserve_in_usd: '1000', volume_usd: { h24: '900' } },
+      relationships: { base_token: { data: { id: 'polygon_pos_0xcc' } } } }, { id: 'eth_0xf2', attributes: { address: '0xf2', name: 'PEPE / WETH' } }] });
+  } });
+  const M = LP.market;
+  await M.load();
+  check('an exact name beats a bigger protocol that only starts the same', M.find('base').chains[0].name === 'Base');
+  check('a category lists its protocols, largest first', M.find('lending').protocols.map((p) => p.name).join() === "Aave V3,Morpho Blue,JPEG'd");
+  check('spacing does not matter', M.find('aavev3').protocols[0].slug === 'aave-v3');
+  check('a slug that is not the name is kept', M.find('jpeg').protocols[0].slug === 'jpegd');
+  const r = await M.pools('pepe', true);
+  check('the same pool from both sources is one row', r.pools.length === 4);
+  check('a network id with an underscore survives', r.pools.some((p) => p.network === 'polygon_pos' && p.base.address === '0xcc' && p.quote.symbol === 'WPOL'));
+  check('ranked by the smaller of money and trades', r.pools[0].address === '0xf2');
+  check('billions that nobody trades come last, and are marked', r.pools[3].network === 'solana' && r.pools[3].hollow && r.tokens[r.tokens.length - 1].hollow);
+  check('a token is one row per chain', r.tokens.length === 3);
+  gtDown = true;
+  const one = await M.pools('pepe two', true);
+  check('one source failing leaves the other, and says so', one.pools.length === 3 && one.problems.join() === 'GeckoTerminal');
+}
+
 /* -------------------------------------------------------------- aggregation */
 
 if (!existsSync(FIXTURE)) {

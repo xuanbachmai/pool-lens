@@ -23,13 +23,19 @@ LP.parse = (function () {
     berachain: 'berachain', bera: 'berachain',
     hyperevm: 'hyperevm', hyperliquid: 'hyperevm',
     monad: 'monad', unichain: 'unichain', ink: 'ink', taiko: 'taiko',
-    zora: 'zora-network', worldchain: 'world-chain', 'world-chain': 'world-chain',
+    worldchain: 'world-chain', 'world-chain': 'world-chain',
     soneium: 'soneium', abstract: 'abstract', fraxtal: 'fraxtal', plasma: 'plasma', katana: 'katana',
     kava: 'kava', pulsechain: 'pulsechain', ronin: 'ronin', tron: 'tron',
     solana: 'solana', sol: 'solana',
     sui: 'sui-network', 'sui-network': 'sui-network',
     aptos: 'aptos',
-    sei: 'sei-network', starknet: 'starknet-alpha'
+    sei: 'sei-network', starknet: 'starknet-alpha',
+    // DexScreener's own names, where they differ from GeckoTerminal's.
+    seiv2: 'sei-evm', manta: 'manta-pacific', zora: 'zora-network', moonriver: 'movr', near: 'near',
+    ton: 'ton', robinhood: 'robinhood', arc: 'arc', tempo: 'tempo', megaeth: 'megaeth', opbnb: 'opbnb',
+    apechain: 'apechain', flare: 'flare', xlayer: 'x-layer', 'x-layer': 'x-layer', hedera: 'hedera-hashgraph',
+    cardano: 'cardano', xrpl: 'xrpl', stable: 'stable', rootstock: 'rootstock', movement: 'movement',
+    core: 'core', beam: 'beam', story: 'story', injective: 'injective', algorand: 'algorand'
   };
 
   /* Numeric chainId -> GeckoTerminal network id (Pendle and others put ?chainId= in the URL). */
@@ -105,6 +111,24 @@ LP.parse = (function () {
     return null;
   }
 
+  /*
+   * The two charting sites write the network and the pool into the path as they are, so nothing has
+   * to be recognised: this is what makes every network they index work, including the ones whose
+   * addresses are not 40 hex characters (Sui, Aptos, TON, XRPL) and the ones nobody mapped here.
+   */
+  function chartLink(raw) {
+    const m = raw.match(/^(?:https?:\/\/)?(?:www\.)?(?:geckoterminal\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?([\w-]+)\/pools|dexscreener\.com\/([\w-]+))\/([^/?#\s]{20,})/i);
+    if (!m) return null;
+    let address;
+    try { address = decodeURIComponent(m[3]); } catch (e) { return null; }
+    const ds = m[2] && m[2].toLowerCase();
+    return { kind: 'pool', address: exactly(address), alternates: [], source: detectSource(raw), isPendle: false,
+      chain: m[1] ? m[1].toLowerCase() : Object.prototype.hasOwnProperty.call(CHAINS, ds) ? CHAINS[ds] : null };
+  }
+
+  /** Hex addresses mean the same in any case. Every other kind is a different address. */
+  const exactly = (a) => (/^0x[0-9a-f]+$/i.test(a) ? a.toLowerCase() : a);
+
   /** Does the URL point at a token page rather than a pool page? */
   function looksLikeTokenPage(url) {
     return /\/(tokens?|coins?)\//i.test(url) || /[?&]token[01]=/i.test(url);
@@ -124,6 +148,8 @@ LP.parse = (function () {
   function parseInput(input) {
     const raw = (input || '').trim();
     if (!raw) return { kind: 'none', reason: 'Nothing pasted yet.' };
+    const chart = chartLink(raw);
+    if (chart) return chart;
 
     const chain = findChainHint(raw);
     const source = detectSource(raw);
@@ -185,5 +211,5 @@ LP.parse = (function () {
     return host.replace(/^www\./, '').toLowerCase();
   }
 
-  return { parseInput, CHAINS, CHAIN_IDS, findChainHint };
+  return { parseInput, CHAINS, CHAIN_IDS, findChainHint, exactly };
 })();

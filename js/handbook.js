@@ -605,7 +605,18 @@ LP.handbook = (function () {
       title: 'Explore',
       body: `
         <p>The screener answers "which pool". <a href="explore.html">Explore</a> answers "where
-        should I even be looking".</p>
+        should I even be looking", and finds anything you can name.</p>
+
+        <h3>Search</h3>
+        <p>Type a token, a protocol, a chain, a kind of protocol such as <em>lending</em>, or a
+        contract address. The home page takes the same words. Protocols and chains come from
+        DefiLlama's full list, over 9,000 and 400 of them, and tokens and pools are looked up live.
+        Press <strong>Analyse</strong> beside a pool to open it in the analyser.</p>
+        <p>Anyone can create a token with any name. Results are ranked by the smaller of what a pool
+        holds and what trades through it, because either figure alone is cheap to fake, and a large
+        pool that hardly trades is marked. Check the address against the project's own site.</p>
+
+        <h3>Browse</h3>
 
         <p>It takes the same universe and aggregates it along whichever dimension you choose —
         DefiLlama's own category, a coarser grouping, the chain, or the protocol — and reports

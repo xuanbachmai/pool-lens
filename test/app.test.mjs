@@ -67,6 +67,21 @@ check('Aero is concentrated and keeps 5% of an unstaked fee on Base',
 check('and nothing on Ethereum', feeCase('aero-slipstream-ethereum', 'WETH / USDC', 0.04).lpShare === 1);
 check('its other pools are full range', feeCase('aero-volatile-base', 'A / B', null).type === 'cpmm');
 check('a Slipstream fork still sends the fee to voters', feeCase('up-slipstream', 'A / B', 0.05).lpShare === 0);
+
+suite('links and ids from every network');
+{
+  const L = loadLP(['util', 'parse', 'api']);
+  const at = (u) => { const t = L.parse.parseInput(u); return t.chain + ' ' + t.address; };
+  const SOL = '8sLbNZoA1cfnvMJLPfp98ZLAnFSYCFApfJKMbiXNLwxj', SUI = '0x' + 'ab'.repeat(32);
+  check('a network nobody mapped here is taken from the link', at('https://www.geckoterminal.com/some-new-chain/pools/0x' + 'A'.repeat(40)) === 'some-new-chain 0x' + 'a'.repeat(40));
+  check('a translated page is the same page', at('https://www.geckoterminal.com/vi/bsc/pools/0x' + 'a'.repeat(40) + '?utm=1') === 'bsc 0x' + 'a'.repeat(40));
+  check('a Sui pool keeps its whole address', at('https://www.geckoterminal.com/sui-network/pools/' + SUI) === 'sui-network ' + SUI);
+  check('a Solana address keeps its case', at('https://dexscreener.com/solana/' + SOL) === 'solana ' + SOL);
+  const pool = (network, address) => L.api.shapeGtPool({ id: network + '_' + address, attributes: { address, name: 'A / B' } });
+  check('Polygon is not cut to "polygon"', pool('polygon_pos', '0x' + 'a'.repeat(40)).network === 'polygon_pos');
+  check('an address may hold underscores too', pool('ton', 'EQ_a_b').network === 'ton');
+  check('and a pool\'s case survives the lookup', pool('solana', SOL).address === SOL);
+}
 check('basic aerodrome is CPMM', feeCase('aerodrome-basic', 'A / B', null).type === 'cpmm');
 check('ve(3,3) is flagged', feeCase('solidly-basic', 'A / B', null).isVeModel === true);
 check('curve is stableswap', feeCase('curve', 'DAI / USDC / USDT', null).type === 'stable');

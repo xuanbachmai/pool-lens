@@ -51,7 +51,8 @@ py -3 -m http.server 8765
 
 **`farm.html`** screens ~17,000 farms across both kinds of exposure.
 
-**`explore.html`** groups the whole universe by category, by chain, and by protocol.
+**`explore.html`** searches tokens, pools, 9,300 protocols and 426 chains, and groups every pool by
+category, chain and protocol.
 
 **`amm.html`** is a standalone demo of the formula underneath it — drag a trade along the curve,
 compare depth across pool sizes, test whether splitting an order helps, watch impermanent loss
@@ -224,6 +225,11 @@ The screener answers “which pool”. `explore.html` answers “where should I 
 groups, the 105 chains, or the individual protocols. Each row carries the pool count, TVL, median
 APY, median fee APR, the earned-versus-emitted split as a bar, and the share of pools that are
 two-sided and therefore exposed to divergence. Clicking a row opens the screener filtered to it.
+
+**Search** (`js/market.js`, `js/search.js`). Protocols and chains come from `data/market.json`, built
+weekly by `tools/market.mjs`; tokens and pools from DexScreener as you type, and GeckoTerminal when
+Search is pressed. Results rank by the smaller of liquidity and daily volume, since either alone is
+cheap to fake.
 
 **Medians, never means.** A category’s mean APY is set by whichever pool is quoting four figures
 today, which is a fact about one outlier rather than about the category. Pools DefiLlama flags as

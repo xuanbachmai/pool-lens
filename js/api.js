@@ -121,14 +121,18 @@ LP.api = (function () {
     if (!rec) return null;
     const a = rec.attributes || {};
     const rel = rec.relationships || {};
-    const network = String(rec.id || '').split('_')[0];
+    const address = LP.parse.exactly(a.address || '');
+    // The id is the network, an underscore and the address, and either half can hold underscores
+    // of its own (polygon_pos). Cutting at the first one asked for a network called "polygon".
+    const id = String(rec.id || '');
+    const network = a.address && id.toLowerCase().endsWith('_' + a.address.toLowerCase()) ? id.slice(0, -a.address.length - 1) : id.split('_')[0];
     const names = String(a.pool_name || a.name || '').split('/').map((s) => s.trim());
 
     return {
       source: 'geckoterminal',
       id: rec.id,
       network,
-      address: (a.address || '').toLowerCase(),
+      address,
       name: a.name,
       poolName: a.pool_name,
       baseSymbol: names[0] || null,
@@ -184,7 +188,7 @@ LP.api = (function () {
     if (!candidates.length) {
       const search = await gtSearch(address);
       const all = ((search && search.data) || []).map(shapeGtPool).filter(Boolean);
-      const exact = all.filter((p) => p.address === address.toLowerCase());
+      const exact = all.filter((p) => p.address.toLowerCase() === address.toLowerCase());
       if (exact.length) {
         candidates = exact;
       } else if (all.length) {
@@ -223,7 +227,7 @@ LP.api = (function () {
     try {
       const res = await dsSearch(pool.address);
       const pairs = (res && res.pairs) || [];
-      const hit = pairs.find((p) => (p.pairAddress || '').toLowerCase() === pool.address);
+      const hit = pairs.find((p) => (p.pairAddress || '').toLowerCase() === pool.address.toLowerCase());
       if (!hit) return null;
       return {
         source: 'dexscreener',
