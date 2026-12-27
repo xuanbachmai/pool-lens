@@ -159,7 +159,7 @@ LP.scanui = (function () {
     return `<div class="callout warn"><strong>Some Uniswap v4 positions could not be traced.</strong>
       ${list.map((x) => U().int(x.missing) + ' of ' + U().int(x.total) + ' on ' + esc(label(x.chain))).join('; ')}.
       Uniswap v4 says how many an address has, but not which, so they are searched for in old blocks. They
-      may be closed. Press Show wallet again to search further.</div>`;
+      may be closed, or were sent here by another address. Press Show wallet again to search further.</div>`;
   }
 
   function renderResult(r) {

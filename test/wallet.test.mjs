@@ -398,6 +398,7 @@ suite('Uniswap v4 — finding what the contract will not list');
   const box = load(['util', 'positions', 'tokens', 'v4'], { fetch, setTimeout: (f, ms) => { if (ms < 20000) f(); } }), { LP } = box;
   V4 = LP.v4;
   check('keccak matches the published value for nothing at all', V4.keccak('') === 'c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470');
+  V4.CHAINS.base.unlisted = false;
   const r = await V4.readChain('base', ME);
   const ids = r.positions.map((p) => p.tokenId).join();
   check('every open position is found among a million, the one sent to it too', ids === '999000,500000,42', ids + ' ' + r.errors.join());
@@ -422,6 +423,11 @@ suite('Uniswap v4 — finding what the contract will not list');
     .every((u) => csp.includes(new URL(u).origin))));
   check('every chain has a viewer and a name', Object.keys(V4.CHAINS).every((c) => LP.positions.STATE_VIEW[c] && LP.positions.RPC[c] && LP.tokens.NATIVE[c]) &&
     Object.keys(V4.CHAINS).length === Object.keys(LP.positions.STATE_VIEW).length);
+  V4.CHAINS.base.unlisted = true;
+  const u = await V4.readChain('base', ME);
+  check('where transfers are not listed, one sent here is counted as untraced and is no failure', u.positions.length === 2 && u.errors.length === 0 &&
+    u.untraced[0].missing === 1 && u.untraced[0].total === 4);
+  V4.forget(ME);
   down = true;
   const d = await V4.readChain('base', ME);
   check('with no node that remembers, it is a problem and not an empty wallet', d.positions.length === 0 && /could not all be read/.test(d.errors[0]));

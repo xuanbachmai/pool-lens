@@ -18,12 +18,13 @@ LP.v4 = (function () {
    * manager: from docs.uniswap.org/contracts/v4/deployments. It and the viewer in positions.js name
    * the same PoolManager, checked on every chain on 2026-12-27. past: nodes that answer for blocks years old, and how
    * many questions each takes at once. The second is asked when the first will not answer.
+   * unlisted: no free node lists transfers here, so a position sent to the address cannot be traced.
    * since: a block at which v4 was not there yet, where that saves looking through years of nothing. Arbitrum has no such node, but its own lists transfers.
    */
   const CHAINS = {
     eth: { since: 21370000, manager: '0xbd216513d74c8cf14cf4747e6aaa6420ff64ee9e', past: [['https://eth.drpc.org', 3], ['https://rpc.mevblocker.io', 10]] },
-    base: { manager: '0x7c5f5a4bbd8fd63184577525326123b519429bdc', past: [['https://mainnet.base.org', 12], ['https://base.drpc.org', 3]] },
-    bsc: { manager: '0x7a4a5c919ae2541aed11041a1aeee68f1287f95b', past: [['https://bsc-mainnet.public.blastapi.io', 20], ['https://bsc.drpc.org', 3]] },
+    base: { unlisted: true, manager: '0x7c5f5a4bbd8fd63184577525326123b519429bdc', past: [['https://mainnet.base.org', 12], ['https://base.drpc.org', 3]] },
+    bsc: { unlisted: true, manager: '0x7a4a5c919ae2541aed11041a1aeee68f1287f95b', past: [['https://bsc-mainnet.public.blastapi.io', 20], ['https://bsc.drpc.org', 3]] },
     optimism: { since: 129000000, manager: '0x3c3ea4b57a46241e54610e5f022e5c45859a1017', past: [['https://mainnet.optimism.io', 6], ['https://optimism.drpc.org', 3]] },
     polygon_pos: { since: 64000000, manager: '0x1ec2ebf4f37e7363fdfe3551602425af0b3ceef9', past: [['https://polygon.drpc.org', 10]] },
     arbitrum: { manager: '0xd88f38f930b7952f2db2432cb002e7abbf3dd869',
@@ -182,7 +183,8 @@ LP.v4 = (function () {
       const todo = (rose.length ? rose : gaps).sort((a, b) => b.hi - a.hi);
       const tight = todo.filter((g) => g.sent && g.hi - g.lo <= SPAN).slice(0, 4);
       if (tight.length) {
-        const ids = (await Promise.all(tight.map((g) => sentTo(chain, owner, g)))).flat();
+        // A stretch that is not answered for leaves its position untraced, and the count says so.
+        const ids = (await Promise.all(tight.map((g) => sentTo(chain, owner, g).catch(() => [])))).flat();
         (await owned(chain, owner, ids)).forEach((id) => found.add(id));
         gaps = gaps.filter((g) => !tight.includes(g));
         continue;
@@ -195,7 +197,7 @@ LP.v4 = (function () {
         // The count rose by more than was created there: the rest came from someone else.
         for (const g of near) {
           const here = [...found].filter((id) => id >= g.id0 && id < g.id1).length;
-          if (g.held1 - g.held0 > here) gaps.push(Object.assign({}, g, { sent: true }));
+          if (!CHAINS[chain].unlisted && g.held1 - g.held0 > here) gaps.push(Object.assign({}, g, { sent: true }));
         }
         continue;
       }
@@ -217,7 +219,7 @@ LP.v4 = (function () {
           const a = marks[i - 1], z = marks[i];
           // Nothing was created, or nothing was left by the end: there is nothing here to find.
           const rise = z.held - a.held;
-          if (z.held === 0 || (rise <= 0 && (g.sent || z.next === a.next))) continue;
+          if (z.held === 0 || (z.next === a.next && CHAINS[chain].unlisted) || (rise <= 0 && (g.sent || z.next === a.next))) continue;
           // Already found on an earlier visit, which is what lets a second look go further.
           if (rise > 0 && !g.sent && [...found].filter((id) => id >= a.next && id < z.next).length >= rise) continue;
           gaps.push({ lo: a.b, hi: z.b, held0: a.held, held1: z.held, id0: a.next, id1: z.next, sent: g.sent || z.next === a.next });

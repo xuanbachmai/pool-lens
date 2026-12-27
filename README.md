@@ -510,7 +510,7 @@ numbers** opens the pool with that position's real size and range already filled
 **Uniswap v4** (`js/v4.js`). Its position manager gives a count but no list. A few free nodes still
 answer for old blocks, so the count is read at up to 24 blocks a round, the stretches where it rose are
 split again, and each position created in a narrow enough stretch is asked who owns it. One sent from
-another address is found from the transfers in that stretch. Arbitrum has no such node, but lists
+another address is found from the transfers in that stretch, except on Base and BSC, where no free node lists them. Arbitrum has no such node, but lists
 transfers over its whole history. Found positions are kept in `localStorage`. Fees come from the pool's
 own fee counters. Not on Avalanche.
 

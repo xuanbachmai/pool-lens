@@ -684,7 +684,8 @@ LP.handbook = (function () {
         <p>Uniswap v4 says how many positions an address has, but not which ones. The page finds them on 16
         chains by looking at how that number changed in old blocks, then checking the positions
         created at those moments. What it finds is remembered in your browser, so the next look is quicker. If it cannot
-        find all of them it says how many are missing.</p>
+        find all of them it says how many are missing. On Base and BSC it cannot find a position that was sent to you
+        by another address, only ones you created.</p>
         <p>Some v4 pools are marked <strong>hook</strong>. They run their creator's own code on every
         trade, which can change the fee or keep part of it, so what you can collect may be less than shown.</p>
         <p>A coin is left without a price when nothing but its own v4 pool prices it, and in any pool
