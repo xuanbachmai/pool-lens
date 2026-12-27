@@ -152,10 +152,20 @@ LP.scanui = (function () {
   const DUST = 1;       // dollars
   const NEAR = 10;      // percent the collateral can still fall
 
+  /** Uniswap v4 says how many positions an address has, never which. */
+  function renderUntraced(r) {
+    const list = r.untraced || [];
+    if (!list.length) return '';
+    return `<div class="callout warn"><strong>Some Uniswap v4 positions could not be traced.</strong>
+      ${list.map((x) => U().int(x.missing) + ' of ' + U().int(x.total) + ' on ' + esc(label(x.chain))).join('; ')}.
+      Uniswap v4 says how many an address has, but not which, so they are searched for in old blocks. They
+      may be closed. Press Show wallet again to search further.</div>`;
+  }
+
   function renderResult(r) {
     const u = U();
     if (!r.positions.length) {
-      return `<h4>Pools</h4><p class="muted">No open positions found on any of the ${LP.positions.chains().length} chains. What this cannot see is listed at the end.</p>`;
+      return `<h4>Pools</h4><p class="muted">No open positions found on any of the ${LP.positions.chains().length} chains. What this cannot see is listed at the end.</p>${renderUntraced(r)}`;
     }
 
     // Money that is earning nothing first.
@@ -171,7 +181,7 @@ LP.scanui = (function () {
       ${r.truncated.length ? `<div class="callout warn"><strong>Only the newest
         ${LP.positions.MAX_NFTS} positions were read.</strong>
         ${r.truncated.map((t) => esc(t.dex) + ' on ' + esc(label(t.chain)) + ' reports ' + u.int(t.total)).join('; ')}.
-        That many usually means a protocol or a vault rather than a wallet.</div>` : ''}`;
+        That many usually means a protocol or a vault rather than a wallet.</div>` : ''}${renderUntraced(r)}`;
   }
 
   /** A chain that failed is not a chain with nothing on it. */
@@ -190,7 +200,7 @@ LP.scanui = (function () {
    * round when that puts the dollar, or failing that the chain's own coin, second.
    */
   const rank = (s) => /^(USD|DAI|FDUSD|FRAX|EURC|crvUSD|GHO)|USD[TC0]?$/i.test(s || '') ? 2
-    : /^(W(ETH|BNB|POL|MATIC|HYPE|MON|AVAX|XPL|OKB|XDAI|MNT|BERA|S)|CELO)$/i.test(s || '') ? 1 : 0;
+    : /^(W?(ETH|BNB|POL|MATIC|HYPE|MON|AVAX|XPL|OKB|XDAI|MNT|BERA)|WS|CELO)$/i.test(s || '') ? 1 : 0;
 
   function facing(p) {
     if (rank(p.symbol0) <= rank(p.symbol1)) {
@@ -212,7 +222,8 @@ LP.scanui = (function () {
             <strong>${esc(f.a || '')} / ${esc(f.b || '')}</strong>
             <span class="pf-tags">
               <span class="tag">${esc(label(p.chain))}</span>
-              <span class="tag">${esc(p.dex)}${p.feeTier === null ? '' : ' ' + u.pct(p.feeTier, 2)}</span>
+              <span class="tag">${esc(p.dex)}${p.feeTier === null ? '' : ' ' + u.fee(p.feeTier)}</span>
+              ${p.hook ? '<span class="tag">hook</span>' : ''}
               ${p.staked ? '<span class="tag">staked</span>' : ''}
               ${!known ? '' : p.staked && p.closed ? '<span class="pill weak">farm closed</span>' : p.inRange ? '<span class="pill good">earning</span>'
                 : '<span class="pill weak">out of range</span>'}
@@ -228,6 +239,8 @@ LP.scanui = (function () {
             ${vs ? '<span><em>against holding since ' + new Date(vs.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) +
               '</em> <b class="' + (vs.pct < 0 ? 'down' : 'up') + '">' + u.signedPct(vs.pct, 2) + '</b></span>' : ''}
           </div>`}
+          ${p.hook ? `<p class="muted">This pool runs its creator's own code on every trade, called a hook. It can
+            change the fee, or keep part of what is shown here.</p>` : ''}
           ${p.staked && p.closed ? `<p class="muted">This farm stopped paying on ${day(p.closed)}, when ${esc(p.dex)} became
             Aero, and a staked position is not paid the swap fees either. Unstaked, it would earn them while the price is in its range.</p>` : ''}
         </div>
@@ -278,9 +291,9 @@ LP.scanui = (function () {
 
   /** Said plainly, because an incomplete list you believe is worse than no list. */
   function renderLimits() {
-    return `<p class="fineprint"><strong>What this cannot see.</strong> Uniswap v4, whose contract
-      does not list what an address owns. Anything inside a vault or auto-compounder. Any DEX other
-      than ${dexes()}, and only the concentrated pools of those.
+    return `<p class="fineprint"><strong>What this cannot see.</strong> Uniswap v4 positions on
+      Avalanche, where no free node can search for them. Anything inside a vault or auto-compounder. Any DEX other
+      than Uniswap v4, ${dexes()}, and only the concentrated pools of those.
       Farms other than those of Aero, Aerodrome and Velodrome, and of PancakeSwap on Ethereum, Base, BSC and Arbitrum. A farm opened in the last week. Lending outside the
       main markets of Aave v3, Venus and Moonwell, which leaves out Morpho, Compound and Venus's
       isolated pools. Coins staked with a validator or locked for votes. Tokens that are not on the public
@@ -344,13 +357,14 @@ LP.scanui = (function () {
     if (!whole) local.note = 'This reading was not written down, because part of the wallet could not be read.';
     LP.history.record(addr, whole ? { pools: sum(result.positions, 'valueUsd'),
       fees: sum(result.positions, 'feesUsd') + sum(result.positions, 'rewardsUsd'), tokens: sum(tokens.tokens, 'valueUsd'),
-      lending: sum(lending.accounts, 'netUsd'), chains: LP.positions.chains().length } : null,
+      lending: sum(lending.accounts, 'netUsd'), chains: LP.positions.chains().length + (LP.v4 ? ' and v4' : '') } : null,
       result.positions, result.at);
     onChange();
   }
 
   function forget() {
     LP.history.clear(LP.wallet.address());
+    LP.v4.forget(LP.wallet.address());
     LP.wallet.forget();
     local.run++;
     Object.assign(local, { state: 'idle', result: null, tokens: null, lending: null, note: null, forgetting: false });

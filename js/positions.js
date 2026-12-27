@@ -24,7 +24,7 @@
  *
  * What this cannot see, stated because a position list that silently omits things is worse than
  * no list: anything staked outside the PancakeSwap and Aero farms below (the farm holds the
- * position, not you), Uniswap v4 (its manager cannot list what an address owns), anything inside a vault or
+ * position, not you), Uniswap v4 (read by js/v4.js instead), anything inside a vault or
  * auto-compounder, and any DEX whose position manager is not in the table below.
  */
 window.LP = window.LP || {};
@@ -70,12 +70,15 @@ LP.positions = (function () {
     ink: 'https://rpc-gel.inkonchain.com', xdai: 'https://rpc.gnosischain.com', mantle: 'https://rpc.mantle.xyz',
     unichain: 'https://mainnet.unichain.org', berachain: 'https://rpc.berachain.com', linea: 'https://rpc.linea.build',
     celo: 'https://forno.celo.org', sonic: 'https://rpc.soniclabs.com', soneium: 'https://rpc.soneium.org',
-    scroll: 'https://rpc.scroll.io', opbnb: 'https://opbnb-mainnet-rpc.bnbchain.org'
+    scroll: 'https://rpc.scroll.io', opbnb: 'https://opbnb-mainnet-rpc.bnbchain.org',
+    eth: 'https://eth.drpc.org', polygon_pos: 'https://polygon.drpc.org', robinhood: 'https://robinhood.drpc.org',
+    arc: 'https://arc.drpc.org', arbitrum: 'https://arb1.arbitrum.io/rpc'
   };
 
   /* The most questions these take in one batch, measured on 2026-12-27. The others take twenty. */
   const MAX_BATCH = { 'https://rpc.xlayer.tech': 10, 'https://xlayerrpc.okx.com': 10,
-    'https://mainnet.unichain.org': 10, 'https://rpc.scroll.io': 10, 'https://rpc.mantle.xyz': 5 };
+    'https://mainnet.unichain.org': 10, 'https://rpc.scroll.io': 10, 'https://rpc.mantle.xyz': 5,
+    'https://eth.drpc.org': 3, 'https://robinhood.drpc.org': 3, 'https://polygon.drpc.org': 10, 'https://arc.drpc.org': 10 };
 
   /*
    * Concentrated-liquidity position managers. Each holds positions as NFTs with the same
@@ -560,9 +563,10 @@ LP.positions = (function () {
     const out = {};
     const want = [...new Set(tokens.map((t) => t.toLowerCase()))];
     if (LLAMA[chain]) return llamaPrices(chain, want, errors);
-    const take = (t, usd, depth) => {
+    // pay: what the pool holds of the other token, which is all it could give for this one.
+    const take = (t, usd, depth, pay) => {
       t = String(t || '').toLowerCase();
-      if (want.includes(t) && usd > 0 && isFinite(usd) && (!out[t] || depth > out[t].depth)) out[t] = { usd, depth };
+      if (want.includes(t) && usd > 0 && isFinite(usd) && (!out[t] || depth > out[t].depth)) out[t] = { usd, depth, pay: pay >= 0 ? pay : Infinity };
     };
     const get = async (list) => {
       const res = await fetch('https://api.dexscreener.com/tokens/v1/' + DS_CHAIN[chain] + '/' + list.join(','));
@@ -579,9 +583,10 @@ LP.positions = (function () {
         return;
       }
       for (const pair of pairs) {
-        const usd = parseFloat(pair.priceUsd), depth = (pair.liquidity || {}).usd || 0;
-        take((pair.baseToken || {}).address, usd, depth);
-        take((pair.quoteToken || {}).address, usd / parseFloat(pair.priceNative), depth);
+        const liq = pair.liquidity || {}, usd = parseFloat(pair.priceUsd), depth = liq.usd || 0;
+        const other = usd / parseFloat(pair.priceNative);
+        take((pair.baseToken || {}).address, usd, depth, liq.quote * other);
+        take((pair.quoteToken || {}).address, other, depth, liq.base * usd);
       }
     };
     for (let i = 0; i < want.length; i += 30) await ask(want.slice(i, i + 30));
@@ -591,6 +596,12 @@ LP.positions = (function () {
     }
     return out;
   }
+
+  /**
+   * False when a holding is priced at more than twice what the token's deepest pool could pay for all
+   * of it. On 2026-12-27 700 million of a new coin came to $8,946, and its pool held $12.
+   */
+  const believable = (price, amount) => !price || !(price.pay >= 0) || amount * price.usd <= 2 * price.pay;
 
   const MAX128 = 'f'.repeat(32).padStart(64, '0');
 
@@ -666,6 +677,7 @@ LP.positions = (function () {
       let $ = dollarPrices((usd[p.token0] || {}).usd, (usd[p.token1] || {}).usd, h.price);
       if ($ && p.canPay !== undefined &&
         (known(p.token0) ? h.amount1 * $.usd1 : h.amount0 * $.usd0) > p.canPay) $ = null;
+      if (!believable(usd[p.token0], h.amount0) || !believable(usd[p.token1], h.amount1)) $ = null;
       p.usd0 = $ ? $.usd0 : null;
       p.usd1 = $ ? $.usd1 : null;
       p.valueUsd = $ ? h.amount0 * $.usd0 + h.amount1 * $.usd1 : null;
@@ -685,14 +697,24 @@ LP.positions = (function () {
   /* ------------------------------------------------ what you compete against - */
 
   /* Uniswap v4 keeps every pool in one contract; this one reads them. Each was checked against
-   * its chain's PoolManager on 2026-12-25. */
+   * its chain's PoolManager, the first six on 2026-12-25 and the rest on 2026-12-27. */
   const STATE_VIEW = {
     eth: '0x7ffe42c4a5deea5b0fec41c94c136cf115597227',
     base: '0xa3c0c9b65bad0b08107aa264b0f3db444b867a71',
     bsc: '0xd13dd3d6e93f276fafc9db9e6bb47c1180aee0c4',
     arbitrum: '0x76fd297e2d437cd7f76d50f01afe6160f86e9990',
     optimism: '0xc18a3169788f4f75a170290584eca6395c75ecdb',
-    polygon_pos: '0x5ea1bd7974c8a611cbab0bdcafcb1d9cc9b3ba5a'
+    polygon_pos: '0x5ea1bd7974c8a611cbab0bdcafcb1d9cc9b3ba5a',
+    unichain: '0x86e8631a016f9068c3f085faf484ee3f5fdee8f2',
+    'world-chain': '0x51d394718bc09297262e368c1a481217fdeb71eb',
+    'x-layer': '0x76fd297e2d437cd7f76d50f01afe6160f86e9990',
+    ink: '0x76fd297e2d437cd7f76d50f01afe6160f86e9990',
+    soneium: '0x76fd297e2d437cd7f76d50f01afe6160f86e9990',
+    celo: '0xbc21f8720babf4b20d195ee5c6e99c52b76f2bfb',
+    monad: '0x77395f3b2e73ae90843717371294fa97cc419d64',
+    robinhood: '0xf3334192d15450cdd385c8b70e03f9a6bd9e673b',
+    arc: '0xf3334192d15450cdd385c8b70e03f9a6bd9e673b',
+    hyperevm: '0x1656326235cb9e34cb58cade53ae30789ab32a1a'
   };
 
   /**
@@ -836,6 +858,7 @@ LP.positions = (function () {
   async function readChain(chain, owner) {
     const errors = [];
     let all = [];
+    const v4 = LP.v4 ? LP.v4.readChain(chain, owner) : { positions: [], truncated: [], untraced: [], errors: [] };
     try { all = await scanConcentrated(chain, owner, null, errors); }
     catch (e) { errors.push(e.message || String(e)); }
     if (LP.tokens) {
@@ -845,8 +868,11 @@ LP.positions = (function () {
     const live = all.filter((p) => p.kind === 'concentrated');
     try { await enrich(chain, live, errors); }
     catch (e) { errors.push('Values could not be read: ' + (e.message || e)); }
+    const four = await v4;
+    live.push(...four.positions);
     if (live.length) await nameTokens(chain, live).catch(() => {});
-    return { chain, positions: live, truncated: all.filter((p) => p.kind === 'truncated'), errors };
+    return { chain, positions: live, truncated: all.filter((p) => p.kind === 'truncated').concat(four.truncated),
+      untraced: four.untraced, errors: errors.concat(four.errors) };
   }
 
   /** Every chain at once. They are different servers, so none of them waits for another. */
@@ -862,12 +888,15 @@ LP.positions = (function () {
       at: Date.now(),
       positions: per.flatMap((r) => r.positions),
       truncated: per.flatMap((r) => r.truncated),
+      untraced: per.flatMap((r) => r.untraced),
       errors: per.flatMap((r) => r.errors.map((message) => ({ chain: r.chain, message })))
     };
   }
 
   async function nameTokens(chain, live) {
     const syms = await resolveSymbols(chain, live.flatMap((p) => [p.token0, p.token1]));
+    // Uniswap v4 trades the chain's own coin itself, under address zero.
+    if (LP.tokens) syms['0x' + '0'.repeat(40)] = LP.tokens.NATIVE[chain].symbol;
     for (const p of live) {
       p.symbol0 = syms[p.token0.toLowerCase()];
       p.symbol1 = syms[p.token1.toLowerCase()];
@@ -1097,6 +1126,6 @@ LP.positions = (function () {
 
   const chains = () => Object.keys(RPC);
 
-  return { BACKUP, scan, scanAll, batchCall, tokenPrices, depth, tryDepth, liveFees, tryFees, STATE_VIEW, readChain, enrich, holdings, dollarPrices, holders, FARMS, scanConcentrated, scanFarms, scanLpTokens, candidatePools, resolveSymbols, decodeSymbol, chains, RPC, MANAGERS,
+  return { BACKUP, scan, scanAll, batchCall, batchOnce, believable, tokenPrices, depth, tryDepth, liveFees, tryFees, STATE_VIEW, readChain, enrich, holdings, dollarPrices, holders, FARMS, scanConcentrated, scanFarms, scanLpTokens, candidatePools, resolveSymbols, decodeSymbol, chains, RPC, MANAGERS,
            MAX_NFTS, MAX_POOLS, _enc: { padAddr, padNum, word, toInt24, toBig } };
 })();

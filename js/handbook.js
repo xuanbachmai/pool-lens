@@ -314,7 +314,7 @@ LP.handbook = (function () {
         volume divided by TVL implies.</p>
         <p>The analyser reads this from the pool contract and shows it as <strong>Competition at this
         price</strong>. It works for Uniswap v3 and v4, their forks, and Algebra pools on the 26 chains
-        the <a href="#scan">wallet page</a> reads, except that v4 is read on the six largest. Anywhere else the fee figures are marked as an
+        the <a href="#scan">wallet page</a> reads, except that v4 is read on 16 of them. Anywhere else the fee figures are marked as an
         upper limit and the pool gets no overall grade.</p>
         <p>One limit remains: it is today's figure, applied to past days as well, and it changes as
         others move their ranges.</p>
@@ -680,6 +680,16 @@ LP.handbook = (function () {
         neither rewards nor swap fees. The old pools still trade, so unstaked it would earn fees
         again.</p>
 
+        <h3>Uniswap v4</h3>
+        <p>Uniswap v4 says how many positions an address has, but not which ones. The page finds them on 16
+        chains by looking at how that number changed in old blocks, then checking the positions
+        created at those moments. What it finds is remembered in your browser, so the next look is quicker. If it cannot
+        find all of them it says how many are missing.</p>
+        <p>Some v4 pools are marked <strong>hook</strong>. They run their creator's own code on every
+        trade, which can change the fee or keep part of it, so what you can collect may be less than shown.</p>
+        <p>A coin is left without a price when nothing but its own v4 pool prices it, and in any pool
+        when your amount comes to more than twice what its largest market could pay.</p>
+
         <h3>Lending</h3>
         <p>Coins lent on Aave v3, Venus, Moonwell or Tydro, which is Aave on Ink, leave your wallet, and coins you borrow arrive
         in it looking like your own. The page reads both and takes what you owe off the total. It
@@ -698,7 +708,7 @@ LP.handbook = (function () {
         <h3>Day by day</h3>
         <p>Each time you open the page, that day's total is written down in your browser, and from
         the second day it is drawn as a chart. Days you do not open it are not recorded, because
-        free public nodes do not keep old balances. A reading with a part missing is not written
+        most free public nodes do not keep old balances. A reading with a part missing is not written
         either, since it would look like a loss.</p>
         <p>The chart is what you have, not what you made: money you add or withdraw moves it too.
         For what a pool made, use the line under each position. It compares the position, plus the
@@ -715,7 +725,7 @@ LP.handbook = (function () {
 
         <h3>What it cannot see</h3>
         <p>Money lent, borrowed or staked in other apps. Tokens on neither public list.
-        Uniswap v4 positions, because that contract does not list what an address owns. Anything
+        Uniswap v4 positions on Avalanche. Anything
         inside a vault or auto-compounder. Other DEXes. A farm that opened in the last week, since
         the list of farms is rebuilt weekly. Simple LP tokens have a separate check, which only covers the busiest pools on
         one chain at a time.</p>`

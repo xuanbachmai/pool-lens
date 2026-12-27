@@ -41,7 +41,7 @@ export function loadBrowserModules(files = DEFAULT_MODULES, opts = {}) {
   const fetchImpl = opts.fetch || (async () => { throw new Error('network disabled'); });
   const sandbox = {
     console, Math, Date, JSON, parseFloat, parseInt, Number, String, Object, Array,
-    Map, Set, isNaN, isFinite, URL, Promise, setTimeout, performance, fetch: fetchImpl
+    Map, Set, isNaN, isFinite, URL, Promise, setTimeout, performance, AbortSignal, fetch: fetchImpl
   };
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;

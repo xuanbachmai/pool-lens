@@ -188,10 +188,10 @@ suite('history — farm rewards');
     const day1 = { pools: 1, fees: 0, tokens: 0, lending: 0, chains: 6 };
     H.record(OWNER, day1, [], day(1)); H.record(OWNER, Object.assign({}, day1, { chains: 26, pools: 9 }), [], day(2));
     H.record(OWNER, Object.assign({}, day1, { chains: 26, pools: 9 }), [], day(3));
-    check('reading more chains is said, so the rise is not taken for a gain', /more chains are read/.test(H.render(OWNER)));
+    check('reading more chains is said, so the rise is not taken for a gain', /more chains and exchanges are read/.test(H.render(OWNER)));
     H.clear(OWNER);
     H.record(OWNER, day1, [], day(1)); H.record(OWNER, day1, [], day(2));
-    check('and not said when nothing changed', !/more chains are read/.test(H.render(OWNER)));
+    check('and not said when nothing changed', !/more chains and exchanges are read/.test(H.render(OWNER)));
     H.clear(OWNER);
   }
   near('rewards from before they were first read are not claimed as new', H.versus(OWNER, pos({ rewards: 90 }), day(5)).usd, 0, 1e-9);
@@ -238,7 +238,7 @@ suite('nodes — a second one is asked when the first fails');
   const r = await LP.positions.batchCall('base', [{ to: OWNER, data: '0x' }]);
   check('Base answers through the other node', r[0] === '0x' + pad(9) && asked.length === 2);
   let err = null;
-  await LP.positions.batchCall('polygon_pos', [{ to: OWNER, data: '0x' }]).catch((e) => { err = e; });
+  await LP.positions.batchCall('optimism', [{ to: OWNER, data: '0x' }]).catch((e) => { err = e; });
   check('a chain with one node still reports the failure', /Could not reach/.test(err && err.message));
   const csp = src('vercel.json');
   check('the security policy allows every node', ['base-rpc.publicnode.com', 'mainnet.base.org', 'bsc-rpc.publicnode.com',
@@ -328,6 +328,103 @@ suite('wallet — the page');
   LP.scanui.state().state = 'scanning';
   check('another address can be asked for while one is being read', !/id="scanGo"[^>]*disabled/.test(LP.scanui.render()) &&
     /scan-progress/.test(LP.scanui.render()));
+}
+
+suite('Uniswap v4 — finding what the contract will not list');
+{
+  /*
+   * A made-up chain: a million positions, one created every hundred blocks. The wallet made three,
+   * was sent one by someone else, and sold one of its own.
+   */
+  const HEAD = 1e8, ME = OWNER.toLowerCase(), OTHER = '0x' + '7'.repeat(40);
+  const made = [1234, 500000, 999000], sent = { id: 42, block: 77777777 }, sold = { id: 250000, block: 60000000 };
+  const born = (id) => id * 100;
+  const nextAt = (b) => 1 + Math.floor(b / 100);
+  const heldAt = (b) => [...made, sold.id].filter((id) => born(id) <= b).length + (sent.block <= b ? 1 : 0) - (sold.block <= b ? 1 : 0);
+  const mine = (id) => made.includes(id) || id === sent.id;
+  const A = '0x' + 'a'.repeat(40), ZERO = '0x' + '0'.repeat(40);
+  const w = (h, i) => h.slice(i * 64, (i + 1) * 64), big = (h) => BigInt('0x' + h);
+  const neg = (n) => BigInt.asUintN(256, BigInt(n)).toString(16).padStart(64, '0');
+  let V4, asked = 0, down = false, mute = false;
+  const key = () => pad(ZERO) + pad(A) + pad(3000) + pad(60) + pad(0);
+  const one = (to, data, block) => {
+    const s = data.slice(0, 10), arg = data.slice(10);
+    if (s === '0x70a08231') return pad(heldAt(block));
+    if (s === '0x75794a3c') return pad(nextAt(block));
+    if (s === '0x6352211e') { const id = Number(big(w(arg, 0))); return id < nextAt(HEAD) ? pad(mine(id) ? ME : OTHER) : null; }
+    if (s === '0x7ba03aad') {
+      const id = V4.keccak(key()), info = (big(id.slice(0, 50)) << 56n) | (BigInt.asUintN(24, 600n) << 32n) | (BigInt.asUintN(24, -600n) << 8n);
+      return key() + pad(info);
+    }
+    if (s === '0x1efeed33') return pad(Number(big(w(arg, 0))) === 1234 ? 0n : 10n ** 18n);
+    if (s === '0xc815641c') return pad(1n << 96n) + pad(0) + pad(0) + pad(500);
+    // The counter has wrapped round since the position last looked at it.
+    if (s === '0x53e9c1fb') return pad(5n * (1n << 128n) / 1000n) + pad(0);
+    if (s === '0xdacf1d2f') return pad(10n ** 18n) + neg(-5n * (1n << 128n) / 1000n) + pad(0);
+    if (s === '0x313ce567') return pad(18);
+    return null;
+  };
+  const many = (data, block) => {
+    const h = data.slice(10), n = Number(big(w(h, 1))), base = 2 * 64;
+    const rows = Array.from({ length: n }, (_, i) => {
+      const at = base + Number(big(w(h.slice(base), i))) * 2, it = h.slice(at), len = Number(big(w(it, 3)));
+      return one('0x' + w(it, 0).slice(24), '0x' + it.slice(256, 256 + len * 2), block);
+    });
+    let off = n * 32, heads = '', body = '';
+    for (const r of rows) { heads += pad(off); const b = r || ''; const it = pad(r ? 1 : 0) + pad(64) + pad(b.length / 2) + b; off += it.length / 2; body += it; }
+    return '0x' + pad(32) + pad(n) + heads + body;
+  };
+  const fetch = async (url, o) => {
+    if (/dexscreener/.test(url)) {
+      const pair = (b, q, usd, native, quote) => ({ baseToken: { address: b }, quoteToken: { address: q }, priceUsd: String(usd), priceNative: String(native), liquidity: { usd: 1e6, base: 1e3, quote } });
+      return { ok: true, status: 200, json: async () => [pair(A, '0x4200000000000000000000000000000000000006', 2000, 1, mute ? 0.0001 : 1e3)] };
+    }
+    const q = JSON.parse(o.body), past = /mainnet.base|base.drpc/.test(url);
+    if (past && down) return { ok: false, status: 500, json: async () => ({}) };
+    if (!Array.isArray(q)) {
+      asked++;
+      if (q.method === 'eth_blockNumber') return { ok: true, status: 200, json: async () => ({ id: 1, result: '0x' + HEAD.toString(16) }) };
+      const f = q.params[0], a = parseInt(f.fromBlock, 16), z = parseInt(f.toBlock, 16);
+      check('transfers are only asked for in a span every node allows', z - a < 100);
+      return { ok: true, status: 200, json: async () => ({ id: 1, result: sent.block >= a && sent.block <= z ? [{ topics: ['', '', '', '0x' + pad(sent.id)] }] : [] }) };
+    }
+    if (past) asked += q.length;
+    return { ok: true, status: 200, json: async () => q.map((c) => {
+      const [call, tag] = c.params, block = tag === 'latest' ? HEAD : parseInt(tag, 16);
+      const r = call.data.startsWith('0x82ad56cb') ? many(call.data, block) : one(call.to, call.data, block);
+      return { jsonrpc: '2.0', id: c.id, result: r === null ? '0x' : r.startsWith('0x') ? r : '0x' + r };
+    }) };
+  };
+  const box = load(['util', 'positions', 'tokens', 'v4'], { fetch, setTimeout: (f, ms) => { if (ms < 20000) f(); } }), { LP } = box;
+  V4 = LP.v4;
+  check('keccak matches the published value for nothing at all', V4.keccak('') === 'c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470');
+  const r = await V4.readChain('base', ME);
+  const ids = r.positions.map((p) => p.tokenId).join();
+  check('every open position is found among a million, the one sent to it too', ids === '999000,500000,42', ids + ' ' + r.errors.join());
+  check('the closed one is not shown, and none is called missing', r.untraced.length === 0 && r.errors.length === 0);
+  check('it takes a few hundred questions, not a million', asked < 300, String(asked));
+  const p = r.positions[0];
+  check('range, fee and pool are read', p.tickLower === -600 && p.tickUpper === 600 && p.feeTier === 0.05 && p.pool === '0x' + V4.keccak(key()) && p.inRange && !p.hook);
+  near('fees survive the counter wrapping round', p.fees0, 0.01, 1e-9);
+  near('the chain\'s own coin is priced as its wrapped token', p.valueUsd, (p.amount0 + p.amount1) * 2000, 1e-6);
+
+  asked = 0;
+  const again = await V4.readChain('base', ME);
+  check('a second look asks the old-block nodes nothing', again.positions.length === 3 && asked === 0, String(asked));
+  mute = true;
+  check('a coin is not worth more than its market can pay', (await V4.readChain('base', ME)).positions.every((x) => x.valueUsd === null));
+  mute = false;
+  V4.forget(ME);
+  check('forgetting an address forgets these as well', box.localStorage.getItem('poollens.v4.v1') === null);
+
+  const csp = src('vercel.json');
+  check('the security policy allows every node it asks', Object.values(V4.CHAINS).every((c) => (c.past || []).map((x) => x[0]).concat(c.logs ? c.logs.url : [])
+    .every((u) => csp.includes(new URL(u).origin))));
+  check('every chain has a viewer and a name', Object.keys(V4.CHAINS).every((c) => LP.positions.STATE_VIEW[c] && LP.positions.RPC[c] && LP.tokens.NATIVE[c]) &&
+    Object.keys(V4.CHAINS).length === Object.keys(LP.positions.STATE_VIEW).length);
+  down = true;
+  const d = await V4.readChain('base', ME);
+  check('with no node that remembers, it is a problem and not an empty wallet', d.positions.length === 0 && /could not all be read/.test(d.errors[0]));
 }
 
 report();

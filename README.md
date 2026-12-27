@@ -493,7 +493,7 @@ is `eth_requestAccounts`, so there is nothing to sign.
 
 It reads 26 chains in parallel from public nodes, and covers Uniswap v3, PancakeSwap v3, SushiSwap v3,
 Aero, the old Aerodrome and Velodrome concentrated pools, and the main exchange on chains that have
-their own: Project X and HyperSwap, Agni and FusionX, Kodiak. Positions staked with PancakeSwap on
+their own: Project X and HyperSwap, Agni and FusionX, Kodiak. Uniswap v4 is read on 16 chains (see below). Positions staked with PancakeSwap on
 Ethereum, Base, BSC and Arbitrum, and with Aero, Aerodrome and Velodrome anywhere, are read from the
 farms along with the CAKE or AERO waiting there. To add a chain, fill in `RPC`, `MANAGERS` and `LLAMA`
 in `js/positions.js`, `NATIVE` in `js/tokens.js`, its label in `js/scanui.js` and the node in
@@ -506,6 +506,13 @@ A token priced only by its own pool counts for no more than that pool could pay.
 For each one: what it is worth, whether it is in range, and the exact fees waiting, which come from
 simulating the contract's own `collect` call rather than from an estimate. **Analyse with my
 numbers** opens the pool with that position's real size and range already filled in.
+
+**Uniswap v4** (`js/v4.js`). Its position manager gives a count but no list. A few free nodes still
+answer for old blocks, so the count is read at up to 24 blocks a round, the stretches where it rose are
+split again, and each position created in a narrow enough stretch is asked who owns it. One sent from
+another address is found from the transfers in that stretch. Arbitrum has no such node, but lists
+transfers over its whole history. Found positions are kept in `localStorage`. Fees come from the pool's
+own fee counters. Not on Avalanche.
 
 **Farms** (`data/farms.json`, built weekly by `tools/farms.mjs`). PancakeSwap has one farm per chain;
 Aero has one per pool and no index of who is in which, so all 1,415 are asked through Multicall3.
@@ -528,7 +535,7 @@ each position's first amounts and the fees built up since are kept, which gives 
 holding from the contract's own figures.
 
 Everything stays in this browser until **Forget it** is pressed. The nodes it asks do see the
-address. Not covered: Uniswap v4 positions, positions inside vaults, other lenders, and tokens on neither
+address. Not covered: Uniswap v4 on Avalanche, positions inside vaults, other lenders, and tokens on neither
 list.
 
 ## Your book

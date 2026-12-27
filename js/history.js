@@ -1,7 +1,7 @@
 /*
  * What an address was worth on each day this page was opened.
  *
- * Public nodes do not serve balances from last month, so the past cannot be looked up for free.
+ * Most public nodes do not serve balances from last month, so the past cannot be looked up for free.
  * It can only be written down as it happens: one row a day, in this browser, the last reading of
  * the day winning. A reading with anything missing is not written, because a chain that failed to
  * answer would look exactly like money leaving.
@@ -156,7 +156,7 @@ LP.history = (function () {
         u.usd(Math.abs(d)) + (d > 0 ? ' more than' : ' less than')} on ${nice(a.t, true)}. Money you add or take out
         moves this line too, so it shows what you have, not what you made.${loans && since !== a ? ` Loans are counted from
         ${nice(since.t)}; the days before leave out what was lent and owed.` : ''}${wider ? ` From
-        ${nice(wider.t)} more chains are read, so part of any rise that day may have been there before.` : ''}</p>
+        ${nice(wider.t)} more chains and exchanges are read, so part of any rise that day may have been there before.` : ''}</p>
       <div class="hist-chart" id="histChart"></div>
       <details><summary>Show the ${list.length} days as a table</summary>
         <div class="table-scroll"><table><thead><tr><th>Day</th><th class="num">In pools</th>
