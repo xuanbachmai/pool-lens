@@ -64,6 +64,8 @@ check('an old Aerodrome pool pays its fee to the LP now its farms have closed',
   feeCase('aerodrome-slipstream-3', 'SOL / USDC', 0.035).lpShare === 1);
 check('Aero is concentrated and keeps 5% of an unstaked fee on Base',
   feeCase('aero-slipstream-base', 'WETH / USDC', 0.04).type === 'cl' && feeCase('aero-slipstream-base', 'WETH / USDC', 0.04).lpShare === 0.95);
+check('the same 5% on Ink and Arc', feeCase('aero-slipstream-ink', 'A / B', 0.05).lpShare === 0.95 && feeCase('aero-slipstream-arc', 'A / B', 0.05).lpShare === 0.95 &&
+  feeCase('aero-slipstream-robinhood', 'A / B', 0.05).lpShare === 1);
 check('and nothing on Ethereum', feeCase('aero-slipstream-ethereum', 'WETH / USDC', 0.04).lpShare === 1);
 check('its other pools are full range', feeCase('aero-volatile-base', 'A / B', null).type === 'cpmm');
 check('a Slipstream fork still sends the fee to voters', feeCase('up-slipstream', 'A / B', 0.05).lpShare === 0);

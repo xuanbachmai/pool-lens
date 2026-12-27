@@ -164,7 +164,8 @@ LP.ui = (function () {
         LP.api.history(state.pool, 180).catch((e) => {
           state.histError = e.message || String(e);
           return [];
-        })
+        }),
+        LP.positions.tryFees([state.pool])
       ]);
       if (stale()) return;
       state.cross = cross;
@@ -452,7 +453,7 @@ LP.ui = (function () {
     const p = r.pool;
     const ageDays = U.age(p.createdAt);
     const feeBadge = {
-      api: 'read from pool', name: 'read from pool name', known: 'DEX default',
+      live: r.pool.live && r.pool.live.samples > 1 ? '24-hour average' : 'read from the contract', api: 'read from pool', name: 'read from pool name', known: 'DEX default',
       assumed: 'assumed', manual: 'your override'
     }[r.fees.confidence] || 'unknown';
 
@@ -470,7 +471,7 @@ LP.ui = (function () {
           <span class="tag">${esc(r.feeInfo.profile.label)}</span>
           <span class="tag">${esc(p.network)}</span>
           <span class="tag">${esc(r.poolType === 'cl' ? 'concentrated liquidity' : r.poolType === 'cpmm' ? 'constant product (50/50)' : r.poolType)}</span>
-          <span class="tag">fee ${U.pct(r.fees.feePct, 2)} <em>(${esc(feeBadge)})</em></span>
+          <span class="tag">fee ${U.fee(r.fees.feePct)} <em>(${esc(feeBadge)})</em></span>
           ${ageDays !== null ? '<span class="tag">age ' + esc(U.ageLabel(ageDays)) + '</span>' : ''}
         </div>
         <div class="head-links">${links}</div>
@@ -581,7 +582,7 @@ LP.ui = (function () {
             U.usd(p.tvlUsd) + ' packed near the price is as deep as ' + U.usd(r.fees.sharedWith) + ' spread out') : ''}
         ${metric(r.isCl ? 'Fee APR, full range' : 'Fee APR (swap fees only)',
             r.fees.aprFullRange === null ? '—' : (r.fees.upperLimit ? 'at most ' : '') + U.pct(r.fees.aprFullRange, 1),
-            (r.fees.measured ? 'the average deposit gets ' + U.pct(r.fees.aprAverage, 1) + ', ' : '') + 'at ' + U.pct(r.fees.feePct, 2) + ' fee, LP keeps ' + U.pct(r.fees.lpShare * 100, 0))}
+            (r.fees.measured ? 'the average deposit gets ' + U.pct(r.fees.aprAverage, 1) + ', ' : '') + 'at ' + U.fee(r.fees.feePct) + ' fee, LP keeps ' + U.pct(r.fees.lpShare * 100, 0))}
         ${metric('Realised volatility', s && s.volAnnual !== null ? U.pct(s.volAnnual * 100, 0) + ' ann.' : '—',
             s ? 'over ' + Math.round(s.days) + ' days of daily bars' : 'no history')}
         ${metric('Chop vs trend', s ? U.pct(s.chop * 100, 0) + ' chop' : '—',
@@ -602,8 +603,8 @@ LP.ui = (function () {
           <input type="number" id="aPosition" min="1" step="100" value="${r.assumptions.positionUsd}">
         </label>
         <label>Swap fee (%)
-          <input type="number" id="aFee" min="0" max="10" step="0.01" value="${r.fees.feePct}">
-          <em>${esc({ api: 'read from the pool', name: 'parsed from the pool name', known: 'this DEX\'s default', assumed: 'assumed — please verify', manual: 'your value' }[r.fees.confidence] || '')}</em>
+          <input type="number" id="aFee" min="0" max="10" step="${Math.pow(10, -Math.max(2, (String(r.fees.feePct).split('.')[1] || '').length)).toFixed(8)}" value="${r.fees.feePct}">
+          <em>${esc({ live: r.pool.live && r.pool.live.samples > 1 ? 'average of the last 24 hours' : 'read from the contract', api: 'read from the pool', name: 'parsed from the pool name', known: 'this DEX\'s default', assumed: 'assumed — please verify', manual: 'your value' }[r.fees.confidence] || '')}</em>
         </label>
         <label>LP share of the fee (%)
           <input type="number" id="aLpShare" min="0" max="100" step="1" value="${Math.round(r.fees.lpShare * 100)}">
@@ -898,7 +899,7 @@ LP.ui = (function () {
       return `<tr class="${isHere ? 'here' : ''}">
         <td>${esc(p.name || p.poolName || '')}${isHere ? ' <em>(this one)</em>' : ''}</td>
         <td>${esc(p.dexId || '')}</td>
-        <td class="num">${U.pct(f.fee, 2)}${assumed ? '<em title="fee not published for this pool">*</em>' : ''}</td>
+        <td class="num">${U.fee(f.fee)}${assumed ? '<em title="fee not published for this pool">*</em>' : ''}</td>
         <td class="num">${U.usd(p.tvlUsd)}</td>
         <td class="num">${U.usd(p.volume.h24)}</td>
         <td class="num">${U.ratio(vr)}</td>
@@ -998,7 +999,11 @@ LP.ui = (function () {
         sb.disabled = true;
         sb.textContent = 'Loading…';
         try {
-          state.siblings = await LP.api.siblingPools(state.pool);
+          const found = await LP.api.siblingPools(state.pool);
+          const here = found.find((p) => p.address === state.pool.address);
+          if (here) here.live = state.pool.live;
+          await LP.positions.tryFees(found.filter((p) => p !== here), 8);
+          state.siblings = found;
         } catch (e) {
           state.siblings = [];
           setStatus('warn', '<strong>Could not load sibling pools.</strong> ' + esc(e.message || String(e)));

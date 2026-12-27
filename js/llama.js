@@ -408,7 +408,8 @@ LP.llama = (function () {
 
     // Then the same fee tier, which is what distinguishes sibling pools on the same DEX.
     if (pool2.length > 1 && result.fees && result.fees.feePct) {
-      const wantFee = result.fees.feePct;
+      // By the tier in the pool's name, which is what DefiLlama lists. The fee charged can differ.
+      const wantFee = (LP.fees && LP.fees.feeFromName(result.pool.name)) || result.fees.feePct;
       const byFee = pool2.filter((p) => {
         const m = String(p.meta || '').match(/([\d.]+)\s*%/);
         return m && Math.abs(parseFloat(m[1]) - wantFee) < 0.005;

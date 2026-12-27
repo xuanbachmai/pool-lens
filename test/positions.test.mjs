@@ -471,4 +471,58 @@ suite('depth — liquidity at the price, not money in the pool');
   check('a constant-product pool needs no depth', cp.overall !== null && !cp.fees.upperLimit && cp.fees.crowd === 1);
 }
 
+
+/* ------------------------------------------------------------------ live fees */
+suite('Fees read from the exchange that sets them');
+{
+  const w = (v) => '0x' + BigInt(v).toString(16).padStart(64, '0');
+  const HEAD = 1000000, POOL = '0x' + 'ab'.repeat(20), PAIR = '0x' + 'cd'.repeat(20);
+  let blocks = [], forget = false;
+  // Blocks a second apart. The fee is 100 now, 300 for every reading before it.
+  const node = async (url, o) => ({ ok: true, status: 200, json: async () => JSON.parse(o.body).map((c) => {
+    const [{ to, data }, block] = c.params, sel = data.slice(0, 10), past = block !== 'latest';
+    if (past) blocks.push(parseInt(block, 16));
+    const ok = (result) => ({ jsonrpc: '2.0', id: c.id, result });
+    const no = { jsonrpc: '2.0', id: c.id, error: { code: 3, message: 'execution reverted' } };
+    if (sel === '0x42cbb15c') return ok(w(HEAD));
+    if (sel === '0x0f28c97d') return ok(w(5000000 + (past ? parseInt(block, 16) - HEAD : 0)));
+    if (to === POOL && sel === '0xddca3f43') return past && forget ? no : ok(w(past ? 300 : 100));
+    if (to === POOL && sel === '0xb64cc67b') return ok(w(50000));
+    if (to === PAIR && sel === '0xc45a0155') return ok(w('0x' + 'ee'.repeat(20)));
+    if (to === PAIR && sel === '0x22be3de1') return ok(w(0));
+    if (sel === '0xcc56b2c5') return ok(w(25));
+    return no;
+  }) });
+  const LP = loadLP(['util', 'fees', 'positions'], { fetch: node });
+  const cl = { network: 'base', dexId: 'aerodrome-slipstream', address: POOL, name: 'A / B 0.05%' };
+  const pair = { network: 'base', dexId: 'aerodrome-base', address: PAIR, name: 'C / D' };
+  const uni = { network: 'base', dexId: 'uniswap-v3-base', address: POOL, name: 'E / F 0.05%' };
+  await LP.positions.tryFees([cl, pair, uni]);
+  check('the fee is the average of the day, not the one in the name', Math.abs(cl.live.fee - 0.0292) < 1e-9 && cl.live.samples === 24);
+  check('with the fee now and the range beside it', cl.live.now === 0.01 && cl.live.low === 0.01 && cl.live.high === 0.03);
+  check('the readings cover the last day and no more', Math.min(...blocks) === HEAD - 82800 && blocks.every((b) => b < HEAD));
+  check('the cut an unstaked position pays is read as well', cl.live.lpShare === 0.95);
+  check('a two-token pool is asked through its factory', pair.live.fee === 0.25 && pair.live.lpShare === null);
+  check('an exchange with fixed fees is left alone', uni.live === undefined);
+  const r = LP.fees.resolve(cl);
+  check('the analysis uses it and says where it came from', r.fee === cl.live.fee && r.confidence === 'live' && r.lpShare === 0.95 &&
+    r.notes.some((n) => n.includes('average of 24 readings') && n.includes('0.01%') && n.includes('0.03%')));
+  check('a pool type is still known', r.type === 'cl' && LP.fees.resolve(pair).type === 'cpmm');
+
+  forget = true;
+  const f = { ...cl, live: undefined }; await LP.positions.tryFees([f]);
+  check('a node that forgot yesterday still gives the fee now, called what it is', f.live.fee === 0.01 && f.live.samples === 1 &&
+    LP.fees.resolve(f).notes.some((n) => n.includes('just now')));
+  forget = false; blocks = [];
+  const arb = { ...cl, network: 'arbitrum', live: undefined }; await LP.positions.tryFees([arb]);
+  check('chains whose nodes keep no past are not asked about it', arb.live.samples === 1 && blocks.length === 0);
+
+  const off = loadLP(['util', 'fees', 'positions'], { fetch: async () => { throw new Error('offline'); } });
+  const o = { ...cl, live: undefined }; await off.positions.tryFees([o]);
+  check('with no answer the pool keeps the fee it came with', o.live === undefined && off.fees.resolve(o).fee === 0.05 && off.fees.resolve(o).confidence === 'name');
+
+  const U = LP.util;
+  check('small fees are not rounded away', U.fee(0.0008) === '0.0008%' && U.fee(0.0138) === '0.0138%' && U.fee(0.3) === '0.30%' && U.fee(0.1025) === '0.1025%' && U.fee(null) === '—');
+}
+
 report();

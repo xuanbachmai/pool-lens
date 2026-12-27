@@ -508,6 +508,9 @@ LP.handbook = (function () {
         field. Fees in particular are labelled by how they were obtained:</p>
 
         <ul>
+          <li><strong>live</strong> — read from the pool's own contract. Used for Aero, Aerodrome
+            and Velodrome, which change their fees through the day. On Base and Ink it is the
+            average of 24 readings over the last day; elsewhere it is the fee at this moment.</li>
           <li><strong>api</strong> — the data source reported the pool's fee directly.</li>
           <li><strong>name</strong> — parsed out of the pool name, e.g. "WETH / USDC 0.05%".</li>
           <li><strong>known</strong> — from the fee profile for that DEX.</li>

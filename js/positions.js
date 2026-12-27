@@ -295,7 +295,7 @@ LP.positions = (function () {
       const slice = calls.slice(i, i + chunk);
       const body = slice.map((c, j) => ({
         jsonrpc: '2.0', id: i + j, method: 'eth_call',
-        params: [Object.assign({ to: c.to, data: c.data }, c.from ? { from: c.from } : {}), 'latest']
+        params: [Object.assign({ to: c.to, data: c.data }, c.from ? { from: c.from } : {}), c.block || 'latest']
       }));
       let res;
       try {
@@ -751,6 +751,84 @@ LP.positions = (function () {
     return Promise.race([depth(pool).catch(() => null), new Promise((r) => setTimeout(() => r(null), ms))]);
   }
 
+  /*
+   * Aero sets its fee by contract, all day long. On 2026-12-27 a WETH/USDC pool named "0.05%"
+   * charged between 0.010% and 0.031% within one day, and one named "0.7%" charged 0.06%. The
+   * indexers repeat the name or an old reading, and every fee figure scales with it.
+   */
+  const FEE = { now: '0xddca3f43', unstaked: '0xb64cc67b', factory: '0xc45a0155', stable: '0x22be3de1',
+    of: '0xcc56b2c5', number: '0x42cbb15c', time: '0x0f28c97d' };
+  // Chains whose public nodes, both of them, answer about yesterday (checked 2026-12-27).
+  const REMEMBERS = ['base', 'ink'];
+  const CLOCK = '0xca11bde05977b3631167028862be2a173976ca11';
+  const setsOwnFee = (pool) => !!RPC[pool.network] && /^(aero|aerodrome|velodrome)-/i.test(pool.dexId || '') &&
+    /^0x[0-9a-f]{40}$/i.test(pool.address || '');
+
+  /**
+   * What Aero, Aerodrome and Velodrome pools really charge, read from their contracts.
+   * @param pools on one chain
+   * @param samples how many moments of the last day to average, where the node remembers them
+   * @returns one {fee, now, low, high, samples, lpShare} a pool, percentages, or null if not read
+   */
+  async function liveFees(pools, samples = 24) {
+    const out = pools.map(() => null);
+    const mine = pools.map((p, i) => ({ p, i })).filter((x) => setsOwnFee(x.p));
+    if (!mine.length) return out;
+    const chain = mine[0].p.network;
+    const read = (h) => (h ? Number(toBig(word(h, 0))) : null);
+    const sane = (v) => v !== null && v > 0 && v <= 10;
+    const first = await batchCall(chain, mine.flatMap(({ p }) => [FEE.now, FEE.unstaked, FEE.factory, FEE.stable]
+      .map((data) => ({ to: p.address, data }))).concat([{ to: CLOCK, data: FEE.number }, { to: CLOCK, data: FEE.time }]));
+
+    const ranged = [], pairs = [];
+    mine.forEach(({ p, i }, k) => {
+      const [now, unstaked, factory, stable] = first.slice(k * 4, k * 4 + 4);
+      const fee = read(now) === null ? null : read(now) / 1e4;
+      if (sane(fee)) {
+        const cut = read(unstaked);
+        out[i] = { fee, now: fee, low: fee, high: fee, samples: 1, lpShare: cut !== null && cut <= 1e6 ? 1 - cut / 1e6 : null };
+        ranged.push({ to: p.address, i });
+      } else if (factory && stable) {
+        pairs.push({ i, to: '0x' + word(factory, 0).slice(24), data: FEE.of + p.address.slice(2).toLowerCase().padStart(64, '0') + word(stable, 0) });
+      }
+    });
+
+    // Neither step below may lose what is already known.
+    if (pairs.length) {
+      const got = await batchCall(chain, pairs).catch(() => []);
+      pairs.forEach((x, k) => {
+        const fee = got[k] ? read(got[k]) / 100 : null;
+        if (sane(fee)) out[x.i] = { fee, now: fee, low: fee, high: fee, samples: 1, lpShare: null };
+      });
+    }
+    const n = read(first[mine.length * 4]), t = read(first[mine.length * 4 + 1]);
+    if (!ranged.length || samples < 2 || !REMEMBERS.includes(chain) || !n || !t) return out;
+    try {
+      const BACK = 5000, at = (b) => '0x' + Math.round(b).toString(16);
+      const then = read((await batchCall(chain, [{ to: CLOCK, data: FEE.time, block: at(n - BACK) }]))[0]);
+      const step = 86400 / samples / ((t - then) / BACK);
+      if (!then || !(step > 0) || !Number.isFinite(step) || n - step * samples < 1) return out;
+      const got = await batchCall(chain, ranged.flatMap(({ to }) =>
+        Array.from({ length: samples - 1 }, (_, k) => ({ to, data: FEE.now, block: at(n - step * (k + 1)) }))));
+      ranged.forEach(({ i }, k) => {
+        const seen = got.slice(k * (samples - 1), (k + 1) * (samples - 1)).map((h) => (h ? read(h) / 1e4 : null))
+          .filter(sane).concat(out[i].now);
+        // Half the day missing is not an average of the day.
+        if (seen.length < samples / 2) return;
+        const low = Math.min(...seen), high = Math.max(...seen);
+        Object.assign(out[i], { samples: seen.length, low, high,
+          fee: low === high ? low : Number((seen.reduce((a, b) => a + b, 0) / seen.length).toPrecision(3)) });
+      });
+    } catch (e) { /* the fee right now still stands */ }
+    return out;
+  }
+
+  /** Attach the live fee to pools, or leave them alone if it fails or takes too long. */
+  async function tryFees(pools, samples, ms = 8000) {
+    const got = await Promise.race([liveFees(pools, samples).catch(() => null), new Promise((r) => setTimeout(() => r(null), ms))]);
+    pools.forEach((p, i) => { if (got && got[i]) p.live = got[i]; });
+  }
+
   /**
    * One chain's concentrated positions, named and priced.
    * Whatever was read survives a later step failing: an unpriced position is still a position.
@@ -1019,6 +1097,6 @@ LP.positions = (function () {
 
   const chains = () => Object.keys(RPC);
 
-  return { BACKUP, scan, scanAll, batchCall, tokenPrices, depth, tryDepth, STATE_VIEW, readChain, enrich, holdings, dollarPrices, holders, FARMS, scanConcentrated, scanFarms, scanLpTokens, candidatePools, resolveSymbols, decodeSymbol, chains, RPC, MANAGERS,
+  return { BACKUP, scan, scanAll, batchCall, tokenPrices, depth, tryDepth, liveFees, tryFees, STATE_VIEW, readChain, enrich, holdings, dollarPrices, holders, FARMS, scanConcentrated, scanFarms, scanLpTokens, candidatePools, resolveSymbols, decodeSymbol, chains, RPC, MANAGERS,
            MAX_NFTS, MAX_POOLS, _enc: { padAddr, padNum, word, toInt24, toBig } };
 })();

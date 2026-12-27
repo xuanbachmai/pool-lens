@@ -54,12 +54,13 @@ LP.fees = (function () {
     },
     /*
      * Aero, and the two exchanges it replaced on 22 October 2026. Someone who has not staked keeps
-     * the swap fee, less a cut that every pool answers for itself as unstakedFee(): 5% on Base and
-     * OP Mainnet, nothing on Ethereum, Arbitrum or any of the old pools (read on 2026-12-25).
+     * the swap fee, less a cut that every pool answers for itself as unstakedFee(): 5% on Base, OP
+     * Mainnet, Ink and Arc, nothing on Ethereum, Arbitrum, Robinhood Chain or any of the old pools
+     * (read on 2026-12-27).
      * Staking hands all of the fee over in return for AERO, and the old farms no longer pay any.
      */
-    { test: /aero-slipstream(-(base|optimism))?$/i, label: 'Aero', type: 'cl', fee: null, lpShare: 0.95,
-      note: 'These figures are for a position you do not stake: it keeps 95% of the swap fee on Base and OP Mainnet, and all of it on Ethereum and Arbitrum. A staked position gives up the fee and is paid in AERO instead, which is not counted here.' },
+    { test: /aero-slipstream(-(base|optimism|ink|arc))?$/i, label: 'Aero', type: 'cl', fee: null, lpShare: 0.95,
+      note: 'These figures are for a position you do not stake: it keeps 95% of the swap fee on Base, OP Mainnet, Ink and Arc, and all of it elsewhere. A staked position gives up the fee and is paid in AERO instead, which is not counted here.' },
     { test: /aero-slipstream/i, label: 'Aero', type: 'cl', fee: null, lpShare: 1.0,
       note: 'These figures are for a position you do not stake. A staked one gives up the swap fee and is paid in AERO instead, which is not counted here.' },
     { test: /^aero-(volatile|stable|basic|v\d)/i, label: 'Aero', type: 'cpmm', fee: null, lpShare: 1.0,
@@ -240,7 +241,7 @@ LP.fees = (function () {
 
   /**
    * Resolve the fee for a pool.
-   * @returns {{fee:number, lpShare:number, confidence:'api'|'name'|'known'|'assumed',
+   * @returns {{fee:number, lpShare:number, confidence:'live'|'api'|'name'|'known'|'assumed',
    *            profile:object, type:string, notes:string[]}}
    */
   function resolve(pool) {
@@ -248,8 +249,18 @@ LP.fees = (function () {
     const notes = [];
     if (profile.note) notes.push(profile.note);
 
-    let fee = LP.util.num(pool.feePercent);
-    let confidence = 'api';
+    const live = pool.live || null;
+    let fee = live ? live.fee : LP.util.num(pool.feePercent);
+    let confidence = live ? 'live' : 'api';
+    if (live && live.samples > 1 && live.high > live.low) {
+      notes.push('This pool changes its fee through the day. ' + LP.util.fee(live.fee) + ' is the average of ' +
+        live.samples + ' readings over the last 24 hours, which ran from ' + LP.util.fee(live.low) + ' to ' +
+        LP.util.fee(live.high) + '. It is ' + LP.util.fee(live.now) + ' now. Older days are worked out at the same average.');
+    } else if (live && live.samples > 1) {
+      notes.push('This exchange can change its fees, but this pool charged ' + LP.util.fee(live.fee) + ' all through the last 24 hours.');
+    } else if (live) {
+      notes.push('Read from the exchange\'s contract just now. This exchange can change its fees at any time, so check it again before a large deposit.');
+    }
 
     if (fee === null || fee <= 0) {
       fee = feeFromName(pool.name);
@@ -297,7 +308,8 @@ LP.fees = (function () {
     return {
       fee,
       typeConfidence,
-      lpShare: profile.lpShare === null || profile.lpShare === undefined ? 1.0 : profile.lpShare,
+      lpShare: live && live.lpShare !== null ? live.lpShare
+        : profile.lpShare === null || profile.lpShare === undefined ? 1.0 : profile.lpShare,
       confidence,
       profile,
       type,

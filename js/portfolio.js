@@ -52,6 +52,7 @@ LP.portfolio = (function () {
           if (e instanceof LP.api.RateLimitError) state.throttled++;
           hist = [];
         }
+        await LP.positions.tryFees([pool]);
         const feeInfo = LP.fees.resolve(pool);
         const cross = await LP.api.crossCheck(pool).catch(() => null);
 

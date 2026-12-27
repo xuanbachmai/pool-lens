@@ -820,6 +820,8 @@ tolerating a chain that legitimately has no pools this month.
 ## Data sources
 
 - [GeckoTerminal](https://api.geckoterminal.com/api/v2) — pool state, fee tier, daily OHLCV.
+- Aero, Aerodrome and Velodrome pool contracts — the swap fee, which they change through the day. On
+  Base and Ink it is the average of 24 readings over the last day; elsewhere it is the fee right now.
   Free tier is roughly 30 requests/minute; the app uses 2 per analysis and reports a clear message
   when it gets limited.
 - [DexScreener](https://api.dexscreener.com) — independent cross-check of liquidity and volume.

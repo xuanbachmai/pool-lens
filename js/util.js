@@ -20,6 +20,14 @@ LP.util = (function () {
     return '$' + n.toPrecision(3);
   }
 
+  /** A swap fee. Some are 0.0008%, which two decimals would call nothing. */
+  function fee(v) {
+    const n = num(v);
+    if (n === null) return '—';
+    const short = n.toFixed(2);
+    return (Math.abs(Number(short) - n) < 1e-9 ? short : String(Number(n.toPrecision(4)))) + '%';
+  }
+
   function pct(v, digits) {
     const n = num(v);
     if (n === null) return '—';
@@ -111,5 +119,5 @@ LP.util = (function () {
     });
   }
 
-  return { wrapTables, num, usd, pct, signedPct, ratio, price, int, age, ageLabel, stdev, escapeHtml, clamp };
+  return { wrapTables, num, usd, fee, pct, signedPct, ratio, price, int, age, ageLabel, stdev, escapeHtml, clamp };
 })();
