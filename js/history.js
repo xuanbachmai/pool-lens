@@ -68,6 +68,11 @@ LP.history = (function () {
       if (readable(p)) mine.seen[idOf(p)] = carry(mine.seen[idOf(p)], p, at);
     }
     if (r) {
+      // Reading more chains finds money that was there all along, and the chart must not call it a gain.
+      if (r.chains && r.chains !== mine.chains) {
+        if (Object.keys(mine.days).some((d) => d !== dayOf(at))) mine.wider = dayOf(at);
+        mine.chains = r.chains;
+      }
       mine.days[dayOf(at)] = [r.pools, r.fees, r.tokens, r.lending || 0].map((v) => Math.round(v * 100) / 100);
       const keys = Object.keys(mine.days).sort();
       keys.slice(0, Math.max(0, keys.length - MAX_DAYS)).forEach((k) => delete mine.days[k]);
@@ -142,6 +147,7 @@ LP.history = (function () {
         they compare with holding from then on. A day is only recorded if you open this page.</p></div>`;
     }
     const a = list[0], b = list[list.length - 1], d = b.total - a.total;
+    const wider = list.slice(1).find((r) => r.day === of(read(), addr).wider);
     const loans = list.some((r) => r.lending), since = list.find((r) => r.lending !== null);
     return `<div class="hist">
       <h4>Day by day</h4>
@@ -149,7 +155,8 @@ LP.history = (function () {
       <p class="muted">${u.usd(b.total)} on ${nice(b.t)}, ${Math.abs(d) < 0.005 ? 'the same as' :
         u.usd(Math.abs(d)) + (d > 0 ? ' more than' : ' less than')} on ${nice(a.t, true)}. Money you add or take out
         moves this line too, so it shows what you have, not what you made.${loans && since !== a ? ` Loans are counted from
-        ${nice(since.t)}; the days before leave out what was lent and owed.` : ''}</p>
+        ${nice(since.t)}; the days before leave out what was lent and owed.` : ''}${wider ? ` From
+        ${nice(wider.t)} more chains are read, so part of any rise that day may have been there before.` : ''}</p>
       <div class="hist-chart" id="histChart"></div>
       <details><summary>Show the ${list.length} days as a table</summary>
         <div class="table-scroll"><table><thead><tr><th>Day</th><th class="num">In pools</th>

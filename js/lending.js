@@ -101,7 +101,7 @@ LP.lending = (function () {
   /** Every chain at once. A chain that fails is reported, not counted as owing nothing. */
   async function scanAll(owner) {
     const known = await load();
-    const per = await Promise.all(LP.positions.chains().map((chain) =>
+    const per = await Promise.all(LP.positions.chains().filter((c) => known.chains[c]).map((chain) =>
       readChain(chain, owner, known.chains[chain]).catch((e) => ({ chain, accounts: [], errors: [e.message || String(e)] }))));
     return {
       accounts: per.flatMap((r) => r.accounts).sort((a, b) => (b.lentUsd + b.owedUsd) - (a.lentUsd + a.owedUsd)),

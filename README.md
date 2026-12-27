@@ -491,24 +491,33 @@ columns included.
 day the page was opened. Connect a wallet, or paste any address: the only wallet request ever made
 is `eth_requestAccounts`, so there is nothing to sign.
 
-It reads Ethereum, Base, BSC, Arbitrum, OP Mainnet and Polygon in parallel from public nodes, and
-covers Uniswap v3, PancakeSwap v3, Aero, and the old Aerodrome and Velodrome concentrated pools, each
-including positions staked in their farms and the CAKE or AERO waiting there.
+It reads 26 chains in parallel from public nodes, and covers Uniswap v3, PancakeSwap v3, SushiSwap v3,
+Aero, the old Aerodrome and Velodrome concentrated pools, and the main exchange on chains that have
+their own: Project X and HyperSwap, Agni and FusionX, Kodiak. Positions staked with PancakeSwap on
+Ethereum, Base, BSC and Arbitrum, and with Aero, Aerodrome and Velodrome anywhere, are read from the
+farms along with the CAKE or AERO waiting there. To add a chain, fill in `RPC`, `MANAGERS` and `LLAMA`
+in `js/positions.js`, `NATIVE` in `js/tokens.js`, its label in `js/scanui.js` and the node in
+`vercel.json`, then run the three list tools.
+
+Prices come from DexScreener on the six largest chains and DefiLlama on the others, where a handful
+of thin markets is easy to get wrong: DexScreener's only one for ether on Scroll said $429,616.
+A token priced only by its own pool counts for no more than that pool could pay.
+
 For each one: what it is worth, whether it is in range, and the exact fees waiting, which come from
 simulating the contract's own `collect` call rather than from an estimate. **Analyse with my
 numbers** opens the pool with that position's real size and range already filled in.
 
 **Farms** (`data/farms.json`, built weekly by `tools/farms.mjs`). PancakeSwap has one farm per chain;
-Aero has one per pool and no index of who is in which, so all 1,244 are asked through Multicall3.
+Aero has one per pool and no index of who is in which, so all 1,415 are asked through Multicall3.
 Aerodrome and Velodrome became Aero on 22 October 2026 and their farms stopped paying that day, so a
 position still staked in one is flagged as earning nothing.
 
 **Lending** (`js/lending.js`, markets in `data/lending.json`, built weekly by `tools/lending.mjs`). The main
-markets of Aave v3 on all six chains, Venus on BSC and Moonwell on Base and OP Mainnet. What is owed
+markets of Aave v3 on 19 chains, Venus on BSC and Moonwell on Base and OP Mainnet. What is owed
 comes off the total, because borrowed coins otherwise look like the owner's. Prices and the distance
 to liquidation come from the protocol's own oracle and account figures.
 
-**Tokens** (`js/tokens.js`). About 2,200 balances are read through Multicall3 in a dozen requests.
+**Tokens** (`js/tokens.js`). About 7,100 balances are read through Multicall3 in a few dozen requests.
 What to ask for comes from `data/tokens.json`, built by `tools/token-list.mjs` from the public
 Uniswap and PancakeSwap lists and kept only where the contract agrees about its decimals. A token
 needs a market with $10,000 in it to be priced; the rest are listed outside the total.

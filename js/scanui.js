@@ -18,7 +18,11 @@ LP.scanui = (function () {
 
   const CHAIN_LABEL = {
     base: 'Base', bsc: 'BSC', eth: 'Ethereum',
-    arbitrum: 'Arbitrum', optimism: 'OP Mainnet', polygon_pos: 'Polygon'
+    arbitrum: 'Arbitrum', optimism: 'OP Mainnet', polygon_pos: 'Polygon',
+    robinhood: 'Robinhood Chain', hyperevm: 'HyperEVM', monad: 'Monad', arc: 'Arc', avax: 'Avalanche',
+    plasma: 'Plasma', 'x-layer': 'X Layer', ink: 'Ink', xdai: 'Gnosis', mantle: 'Mantle', 'world-chain': 'World Chain',
+    unichain: 'Unichain', berachain: 'Berachain', linea: 'Linea', celo: 'Celo', sonic: 'Sonic', zksync: 'ZKsync Era',
+    soneium: 'Soneium', scroll: 'Scroll', opbnb: 'opBNB'
   };
   const label = (c) => CHAIN_LABEL[c] || c;
 
@@ -151,8 +155,7 @@ LP.scanui = (function () {
   function renderResult(r) {
     const u = U();
     if (!r.positions.length) {
-      return `<h4>Pools</h4><p class="muted">No open positions found in Uniswap v3, PancakeSwap v3, Aero,
-        Aerodrome or Velodrome, or in their farms. What this cannot see is listed at the end.</p>`;
+      return `<h4>Pools</h4><p class="muted">No open positions found on any of the ${LP.positions.chains().length} chains. What this cannot see is listed at the end.</p>`;
     }
 
     // Money that is earning nothing first.
@@ -165,7 +168,7 @@ LP.scanui = (function () {
       <div class="pf-list">${main.map(renderRow).join('')}</div>
       ${dust.length ? `<details class="scan-dust"><summary>${dust.length} under ${u.usd(DUST)}</summary>
         <div class="pf-list">${dust.map(renderRow).join('')}</div></details>` : ''}
-      ${r.truncated.length ? `<div class="callout warn"><strong>Only the first
+      ${r.truncated.length ? `<div class="callout warn"><strong>Only the newest
         ${LP.positions.MAX_NFTS} positions were read.</strong>
         ${r.truncated.map((t) => esc(t.dex) + ' on ' + esc(label(t.chain)) + ' reports ' + u.int(t.total)).join('; ')}.
         That many usually means a protocol or a vault rather than a wallet.</div>` : ''}`;
@@ -187,7 +190,7 @@ LP.scanui = (function () {
    * round when that puts the dollar, or failing that the chain's own coin, second.
    */
   const rank = (s) => /^(USD|DAI|FDUSD|FRAX|EURC|crvUSD|GHO)|USD[TC0]?$/i.test(s || '') ? 2
-    : /^W(ETH|BNB|POL|MATIC)$/.test(s || '') ? 1 : 0;
+    : /^(W(ETH|BNB|POL|MATIC|HYPE|MON|AVAX|XPL|OKB|XDAI|MNT|BERA|S)|CELO)$/i.test(s || '') ? 1 : 0;
 
   function facing(p) {
     if (rank(p.symbol0) <= rank(p.symbol1)) {
@@ -268,17 +271,22 @@ LP.scanui = (function () {
     </details>`;
   }
 
+  function dexes() {
+    const names = [...new Set(Object.values(LP.positions.MANAGERS).flat().map((m) => m.name))];
+    return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+  }
+
   /** Said plainly, because an incomplete list you believe is worse than no list. */
   function renderLimits() {
     return `<p class="fineprint"><strong>What this cannot see.</strong> Uniswap v4, whose contract
       does not list what an address owns. Anything inside a vault or auto-compounder. Any DEX other
-      than Uniswap v3, PancakeSwap v3, Aero, Aerodrome and Velodrome, and of the last three only
-      their concentrated pools. A farm opened in the last week. Lending outside the
+      than ${dexes()}, and only the concentrated pools of those.
+      Farms other than those of Aero, Aerodrome and Velodrome, and of PancakeSwap on Ethereum, Base, BSC and Arbitrum. A farm opened in the last week. Lending outside the
       main markets of Aave v3, Venus and Moonwell, which leaves out Morpho, Compound and Venus's
       isolated pools. Coins staked with a validator or locked for votes. Tokens that are not on the public
-      Uniswap or PancakeSwap lists and not in one of your pools, which also keeps scam airdrops
+      Uniswap, PancakeSwap or CoinGecko lists and not in one of your pools, which also keeps scam airdrops
       out. Balances come from public nodes, which see the address; prices come from
-      DexScreener, which sees only the tokens.</p>`;
+      DexScreener and DefiLlama, which see only the tokens.</p>`;
   }
 
   function metric(name, value, sub, cls) {
@@ -336,7 +344,7 @@ LP.scanui = (function () {
     if (!whole) local.note = 'This reading was not written down, because part of the wallet could not be read.';
     LP.history.record(addr, whole ? { pools: sum(result.positions, 'valueUsd'),
       fees: sum(result.positions, 'feesUsd') + sum(result.positions, 'rewardsUsd'), tokens: sum(tokens.tokens, 'valueUsd'),
-      lending: sum(lending.accounts, 'netUsd') } : null,
+      lending: sum(lending.accounts, 'netUsd'), chains: LP.positions.chains().length } : null,
       result.positions, result.at);
     onChange();
   }

@@ -21,8 +21,16 @@ const address = (v) => (v === null ? null : '0x' + v.toString(16).padStart(40, '
 const L2 = '0x794a61358d6845594f94dc1db02a252b5b4814ad';
 const AAVE = {
   eth: '0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2', base: '0xa238dd80c259a72e81d7e4664a9801593f98d1c5',
-  bsc: '0x6807dc923806fe8fd134338eabca509979a7e0cb', arbitrum: L2, optimism: L2, polygon_pos: L2
+  bsc: '0x6807dc923806fe8fd134338eabca509979a7e0cb', arbitrum: L2, optimism: L2, polygon_pos: L2,
+  // The rest are from Aave's own address book, github.com/aave-dao/aave-address-book.
+  avax: L2, linea: '0xc47b8c00b0f69a36fa203ffeac0334874574a8ac', scroll: '0x11fcfe756c05ad438e312a7fd934381537d3cffe',
+  sonic: '0x5362dbb1e601abf3a4c14c22ffeda64042e5eaa3', celo: '0x3e59a31363e2ad014dcbc521c4a0d5757d9f3402',
+  mantle: '0x458f293454fe0d67ec0655f3672301301dd51422', xdai: '0xb50201558b00496a145fe76f7424749556e326d8',
+  ink: '0x2816cf15f6d2a220e789aa011d5ee4eb6c47feba', soneium: '0xdd3d7a7d03d9fd9ef45f3e587287922ef65ca38b',
+  zksync: '0x78e30497a3c7527d953c6b1e3541b021a98ac43c', 'x-layer': '0xe3f3caefdd7180f884c01e57f65df979af84f116',
+  monad: '0x69a5f9ad4f96ebf0a0c792dd42a01cc5c0102fef', plasma: '0x925a2a7214ed92428b5b1b090f80b25700095e12'
 };
+const NAMED = { ink: 'Tydro' };      // Aave's contracts, run under another name
 const COMPOUND = {
   bsc: [{ name: 'Venus', comptroller: '0xfd36e2c2a6789db23113685031d7f16329158384' }],
   base: [{ name: 'Moonwell', comptroller: '0xfbb21d0380bee3312b33c4353c8936a0f13ef26c' }],
@@ -52,7 +60,7 @@ async function aave(chain, pool) {
   const data = await LP.positions.batchCall(chain, assets.map((a) => ({ to: pool, data: '0x35ea6a75' + padAddr(a) })), 15);
   if (data.includes(null)) throw new Error(`${chain} Aave: some reserves did not answer`);
   const n = await named(chain, assets);
-  return { name: 'Aave v3', kind: 'aave', pool, oracle, markets: assets.map((a, i) =>
+  return { name: NAMED[chain] || 'Aave v3', kind: 'aave', pool, oracle, markets: assets.map((a, i) =>
     [...n[a], a, address(toBig(word(data[i], 8))), address(toBig(word(data[i], 10)))]) };
 }
 
@@ -71,7 +79,7 @@ async function compound(chain, { name, comptroller }) {
 
 const before = await readFile(OUT, 'utf8').then(JSON.parse).catch(() => ({ chains: {} }));
 const chains = {};
-await Promise.all(LP.positions.chains().map(async (chain) => {
+await Promise.all(Object.keys(AAVE).map(async (chain) => {
   const all = await Promise.all([aave(chain, AAVE[chain]), ...(COMPOUND[chain] || []).map((c) => compound(chain, c))]);
   for (const p of all) {
     const was = (before.chains[chain] || []).find((x) => x.pool === p.pool);
@@ -82,6 +90,6 @@ await Promise.all(LP.positions.chains().map(async (chain) => {
   chains[chain] = all;
 }));
 
-const ordered = Object.fromEntries(LP.positions.chains().map((c) => [c, chains[c]]));
+const ordered = Object.fromEntries(LP.positions.chains().filter((c) => chains[c]).map((c) => [c, chains[c]]));
 await writeFile(OUT, JSON.stringify({ asOf: new Date().toISOString().slice(0, 10), chains: ordered }).replace(/\],\[/g, '],\n[') + '\n');
 console.log('wrote', OUT);

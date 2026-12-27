@@ -13,13 +13,37 @@ LP.tokens = (function () {
   const PER_CALL = 250;
   const MIN_DEPTH = 10000;      // dollars of liquidity, below which a price is one trade's opinion
 
+  // same: the coin's own token address, on chains that give it one. Counting both doubles it.
+  const DEAD = '0xdeaddeaddeaddeaddeaddeaddeaddeaddead0000';
+  const OP = '0x4200000000000000000000000000000000000006';
   const NATIVE = {
     eth: { symbol: 'ETH', wrapped: '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2' },
     base: { symbol: 'ETH', wrapped: '0x4200000000000000000000000000000000000006' },
-    optimism: { symbol: 'ETH', wrapped: '0x4200000000000000000000000000000000000006' },
+    optimism: { symbol: 'ETH', wrapped: OP, same: DEAD },
     arbitrum: { symbol: 'ETH', wrapped: '0x82af49447d8a07e3bd95bd0d56f35241523fbab1' },
     bsc: { symbol: 'BNB', wrapped: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c' },
-    polygon_pos: { symbol: 'POL', wrapped: '0x0d500b1d8e8ef31e21c99d1db9a6444d3adf1270' }
+    polygon_pos: { symbol: 'POL', wrapped: '0x0d500b1d8e8ef31e21c99d1db9a6444d3adf1270',
+      same: '0x0000000000000000000000000000000000001010' },
+    robinhood: { symbol: 'ETH', wrapped: '0x0bd7d308f8e1639fab988df18a8011f41eacad73' },
+    hyperevm: { symbol: 'HYPE', wrapped: '0x5555555555555555555555555555555555555555' },
+    monad: { symbol: 'MON', wrapped: '0x3bd359c1119da7da1d913d1c4d2b7c461115433a' },
+    arc: { symbol: 'USDC', wrapped: '0x3600000000000000000000000000000000000000', same: '0x3600000000000000000000000000000000000000' },
+    avax: { symbol: 'AVAX', wrapped: '0xb31f66aa3c1e785363f0875a1b74e27b85fd66c7' },
+    plasma: { symbol: 'XPL', wrapped: '0x6100e367285b01f48d07953803a2d8dca5d19873' },
+    'x-layer': { symbol: 'OKB', wrapped: '0xe538905cf8410324e03a5a23c1c177a474d59b2b' },
+    ink: { symbol: 'ETH', wrapped: OP },
+    xdai: { symbol: 'xDAI', wrapped: '0xe91d153e0b41518a2ce8dd3d7944fa863463a97d' },
+    mantle: { symbol: 'MNT', wrapped: '0x78c1b0c915c4faa5fffa6cabf0219da63d7f4cb8', same: DEAD },
+    'world-chain': { symbol: 'ETH', wrapped: OP },
+    unichain: { symbol: 'ETH', wrapped: OP },
+    berachain: { symbol: 'BERA', wrapped: '0x6969696969696969696969696969696969696969' },
+    linea: { symbol: 'ETH', wrapped: '0xe5d7c2a44ffddf6b295a15c148167daaaf5cf34f' },
+    celo: { symbol: 'CELO', wrapped: '0x471ece3750da237f93b8e339c536989b8978a438', same: '0x471ece3750da237f93b8e339c536989b8978a438' },
+    sonic: { symbol: 'S', wrapped: '0x039e2fb66102314ce7b64ce5ce3e5183bc94ad38' },
+    zksync: { symbol: 'ETH', wrapped: '0x5aea5775959fbc2557cc8789bc1bf90a239d9a91', same: '0x000000000000000000000000000000000000800a' },
+    soneium: { symbol: 'ETH', wrapped: OP },
+    scroll: { symbol: 'ETH', wrapped: '0x5300000000000000000000000000000000000004' },
+    opbnb: { symbol: 'BNB', wrapped: OP }
   };
 
   const enc = () => LP.positions._enc;
@@ -75,7 +99,7 @@ LP.tokens = (function () {
   async function readChain(chain, owner, extra, known) {
     const { padAddr } = enc();
     const ask = known.map(([address, symbol, decimals]) => ({ address, symbol, decimals }));
-    const have = new Set(ask.map((t) => t.address));
+    const have = new Set(ask.map((t) => t.address).concat(NATIVE[chain].same || []));
     for (const t of extra || []) {
       const address = t.address.toLowerCase();
       if (!have.has(address)) { have.add(address); ask.push({ address, symbol: t.symbol, decimals: null }); }

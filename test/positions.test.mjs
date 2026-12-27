@@ -158,15 +158,16 @@ suite('positions — concentrated');
   const huge = 5000;
   const map = {};
   map[SEL.bal + addrWord(OWNER)] = '0x' + num(huge);
-  for (let i = 0; i < 200; i++) map[SEL.idx + addrWord(OWNER) + num(i)] = '0x' + num(i + 1);
-  for (let i = 1; i <= 200; i++) map[SEL.pos + num(i)] = positionsReturn(10);
+  for (let i = 0; i < huge; i++) map[SEL.idx + addrWord(OWNER) + num(i)] = '0x' + num(i + 1);
+  // Only the newest forty are open, which is what an address that has been busy for years looks like.
+  for (let i = 1; i <= huge; i++) map[SEL.pos + num(i)] = positionsReturn(i > huge - 40 ? 10 : 0);
 
   const LP = loadLP(['util', 'fees', 'positions'], { fetch: fakeRpc(() => map) });
   const found = await LP.positions.scanConcentrated('base', OWNER);
   const truncated = found.filter((p) => p.kind === 'truncated');
   const open = found.filter((p) => p.kind === 'concentrated');
 
-  check('the cap is applied', open.length <= LP.positions.MAX_NFTS * LP.positions.holders('base').length);
+  check('the cap is applied to the oldest, so the open ones are found', open.length === 40 * LP.positions.holders('base').length);
   check('and the truncation is reported rather than hidden', truncated.length > 0);
   check('with the real total, so the reader knows what was left out',
     truncated.every((t) => t.total === huge && t.shown === LP.positions.MAX_NFTS));
@@ -277,6 +278,46 @@ suite('positions — a truncated pool list is not cached');
 /* ------------------------------------------------------------------ chains */
 
 suite('positions — configuration');
+check('every chain has a coin, a node and somewhere to look', (() => {
+  const T = loadLP(['util', 'positions', 'tokens']).tokens.NATIVE;
+  return P.chains().length === 26 && P.chains().every((c) => T[c] && P.MANAGERS[c] && P.MANAGERS[c].every((m) =>
+    [m.address, m.factory].every((a) => /^0x[0-9a-f]{40}$/i.test(a))));
+})());
+{
+  // One token has a price, the other only what its own pool says, and the pool cannot pay that.
+  const run = async (inPool) => {
+    const LP = loadLP(['util', 'positions'], { fetch: async (u, o) => {
+      const ok = (v) => ({ ok: true, status: 200, json: async () => v });
+      if (/llama/.test(u)) return ok({ coins: { ['scroll:' + T1.toLowerCase()]: { price: 1, confidence: 0.99 }, ['scroll:' + T0.toLowerCase()]: { price: 9, confidence: 0.4 } } });
+      return ok(JSON.parse(o.body).map((c) => { const { to, data } = c.params[0], s = data.slice(0, 10);
+        return { id: c.id, result: s === '0x1698ee82' ? '0x' + num(77) : s === '0x313ce567' ? '0x' + num(18)
+          : s === '0x3850c7bd' ? '0x' + num(2n ** 96n) + num(0) : s === '0x70a08231' ? '0x' + num(BigInt(inPool) * 10n ** 18n) : '0x' + num(0) + num(0) }; }));
+    } });
+    const p = { kind: 'concentrated', factory: T0, manager: T0, holder: OWNER, tokenId: '1', token0: T0.toLowerCase(), token1: T1.toLowerCase(),
+      poolKey: 3000, tickLower: 60, tickUpper: 6000, liquidity: (10n ** 24n).toString() };
+    await LP.positions.enrich('scroll', [p], []);
+    return p;
+  };
+  const real = await run(10 ** 7), empty = await run(5);
+  check('a token priced by its own pool counts when the pool could pay for it', real.valueUsd > 1000 && real.usd0 === 1);
+  check('and has no value when it could not', empty.valueUsd === null && empty.amount0 > 0);
+  check('a price DefiLlama is unsure of is not used', real.usd0 !== 9);
+}
+{
+  const waits = [];
+  const LP = loadLP(['util', 'positions'], { fetch: async (u, o) => { waits.push([new URL(u).host, o.signal]);
+    if (waits.length === 1) throw new Error('timed out');
+    return { ok: true, status: 200, json: async () => [{ id: 0, result: '0x' + num(3) }] }; } });
+  const r = await LP.positions.batchCall('avax', [{ to: OWNER, data: '0x' }]);
+  check('a node that hangs is given up on and the other one asked', r[0] === '0x' + num(3) && waits.length === 2 && waits[0][0] !== waits[1][0]);
+}
+{
+  const sizes = [];
+  const LP = loadLP(['util', 'positions'], { fetch: async (u, o) => { const b = JSON.parse(o.body); sizes.push(b.length);
+    return { ok: true, status: 200, json: async () => b.map((c) => ({ id: c.id, result: '0x' + num(c.id) })) }; } });
+  const r = await LP.positions.batchCall('x-layer', Array.from({ length: 23 }, () => ({ to: OWNER, data: '0x' })));
+  check('a node that takes ten questions is never sent more', Math.max(...sizes) === 10 && r.length === 23 && Number(r[22]) === 22);
+}
 check('every chain with a position manager also has an RPC',
   Object.keys(P.MANAGERS).every((c) => !!P.RPC[c]),
   Object.keys(P.MANAGERS).filter((c) => !P.RPC[c]).join(', '));

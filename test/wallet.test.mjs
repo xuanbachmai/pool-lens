@@ -32,12 +32,16 @@ const setStorage = (LP, v) => { shared.mem['poollens.history.v1'] = v; };
 suite('tokens — the bundled list');
 {
   const chains = Object.keys(load(['util', 'positions']).LP.positions.RPC);
-  check('every chain that is read has a list', chains.every((c) => (list.chains[c] || []).length > 50));
+  check('every chain that is read has a list', chains.every((c) => (list.chains[c] || []).length >= 8) &&
+    ['eth', 'base', 'bsc', 'arbitrum', 'polygon_pos', 'avax', 'robinhood'].every((c) => list.chains[c].length > 150));
+  const coin = load(['util', 'positions', 'tokens']).LP.tokens.NATIVE;
+  check("a chain's own coin is not on its list as well, where it would count twice", chains.every((c) =>
+    !coin[c].same || !list.chains[c].some((t) => t[0] === coin[c].same)));
   const rows = Object.entries(list.chains).flatMap(([c, l]) => l.map((t) => [c, ...t]));
   check('each entry is an address, a symbol and its decimals',
     rows.every(([, a, s, d]) => /^0x[0-9a-f]{40}$/.test(a) && /^[\x21-\x7e]{1,24}$/.test(s) && d >= 0 && d <= 36));
   check('no token is listed twice on a chain', new Set(rows.map((r) => r[0] + r[1])).size === rows.length);
-  check('the chain coin is not also listed as a token', !rows.some((r) => /^0x0+1010$|^0xdeaddead/.test(r[1])));
+  check('the chain coin is not also listed as a token', !rows.some((r) => /^0x0+1010$|^0x(dead){9}0000$/.test(r[1])));
 }
 
 suite('tokens — many balances in one call');
@@ -177,6 +181,17 @@ suite('history — farm rewards');
   delete s.r; delete s.er;
   setStorage(LP, JSON.stringify(all));
   H.record(OWNER, total, [pos({ rewards: 90 })], day(5));
+  {
+    const OWNER = '0x' + '7'.repeat(40);
+    const day1 = { pools: 1, fees: 0, tokens: 0, lending: 0, chains: 6 };
+    H.record(OWNER, day1, [], day(1)); H.record(OWNER, Object.assign({}, day1, { chains: 26, pools: 9 }), [], day(2));
+    H.record(OWNER, Object.assign({}, day1, { chains: 26, pools: 9 }), [], day(3));
+    check('reading more chains is said, so the rise is not taken for a gain', /more chains are read/.test(H.render(OWNER)));
+    H.clear(OWNER);
+    H.record(OWNER, day1, [], day(1)); H.record(OWNER, day1, [], day(2));
+    check('and not said when nothing changed', !/more chains are read/.test(H.render(OWNER)));
+    H.clear(OWNER);
+  }
   near('rewards from before they were first read are not claimed as new', H.versus(OWNER, pos({ rewards: 90 }), day(5)).usd, 0, 1e-9);
 }
 
@@ -226,14 +241,17 @@ suite('nodes — a second one is asked when the first fails');
   const csp = src('vercel.json');
   check('the security policy allows every node', ['base-rpc.publicnode.com', 'mainnet.base.org', 'bsc-rpc.publicnode.com',
     'bsc-dataseed.binance.org'].every((h) => csp.includes('https://' + h)) &&
-    Object.values(LP.positions.RPC).every((u) => csp.includes(u)));
+    Object.values(LP.positions.RPC).concat(Object.values(LP.positions.BACKUP)).every((u) => csp.includes(new URL(u).origin)) &&
+    csp.includes('https://coins.llama.fi'));
 }
 
 suite('lending — the bundled list');
 {
   const d = JSON.parse(src('data/lending.json'));
   const { LP } = load(['util', 'positions', 'tokens', 'lending']);
-  check('every chain that is read has a lending market', LP.positions.chains().every((c) => (d.chains[c] || []).length));
+  check('the large chains have a lending market, and none is listed for a chain that is not read',
+    ['eth', 'base', 'bsc', 'arbitrum', 'optimism', 'polygon_pos', 'avax'].every((c) => (d.chains[c] || []).length) &&
+    Object.keys(d.chains).every((c) => LP.positions.chains().includes(c)));
   const all = Object.values(d.chains).flat();
   check('Aave markets name a receipt and a debt token, the others one of each', all.every((p) =>
     p.markets.every((m) => m.length === (p.kind === 'aave' ? 5 : 4) && m.slice(2).every((a) => /^0x[0-9a-f]{40}$/.test(a) && !/^0x0+$/.test(a)) &&

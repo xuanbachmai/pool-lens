@@ -6,21 +6,30 @@
  * if the contract itself agrees about its decimals: a wrong decimal turns dust into a fortune.
  * Working from a list also keeps out the scam tokens that get dropped into wallets.
  *
- *   node tools/token-list.mjs       writes data/tokens.json, about ten seconds
+ * Those two barely cover the newer chains, so CoinGecko's list is added there, keeping only what
+ * has a price: a token nobody can price adds a line to the page and nothing to the total.
+ *
+ *   node tools/token-list.mjs       writes data/tokens.json, about a minute
  */
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadBrowserModules } from './browser-modules.mjs';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'data', 'tokens.json');
 const LISTS = ['https://tokens.uniswap.org', 'https://tokens.pancakeswap.finance/pancakeswap-extended.json'];
-const CHAIN_ID = { eth: 1, base: 8453, bsc: 56, arbitrum: 42161, optimism: 10, polygon_pos: 137 };
-// The chain's own coin under a contract address. It is read as the coin, so not counted twice.
-const NATIVE = new Set(['0x0000000000000000000000000000000000001010',
-  '0xdeaddeaddeaddeaddeaddeaddeaddeaddead0000']);
+const CHAIN_ID = { eth: 1, base: 8453, bsc: 56, arbitrum: 42161, optimism: 10, polygon_pos: 137,
+  robinhood: 4663, hyperevm: 999, monad: 143, arc: 5042, avax: 43114, plasma: 9745, 'x-layer': 196, ink: 57073,
+  xdai: 100, mantle: 5000, 'world-chain': 480, unichain: 130, berachain: 80094, linea: 59144, celo: 42220,
+  sonic: 146, zksync: 324, soneium: 1868, scroll: 534352, opbnb: 204 };
+const GECKO = Object.assign(Object.fromEntries(Object.keys(CHAIN_ID).slice(6).map((c) => [c, c])), { avax: 'avalanche' });
 
 const LP = loadBrowserModules(['util', 'positions', 'tokens'], { fetch: globalThis.fetch });
+
+// Receipts and debts from lending markets. The page reads those as loans, not as tokens.
+const loans = JSON.parse(await readFile(join(dirname(OUT), 'lending.json'), 'utf8')).chains;
+const receipts = new Set(Object.entries(loans).flatMap(([c, l]) =>
+  l.flatMap((p) => p.markets.flatMap((m) => m.slice(3).map((a) => c + ':' + a)))));
 
 const all = (await Promise.all(LISTS.map(async (u) => {
   const r = await fetch(u);
@@ -28,18 +37,44 @@ const all = (await Promise.all(LISTS.map(async (u) => {
   return (await r.json()).tokens;
 }))).flat();
 
+// One at a time, because CoinGecko turns away twenty at once.
+const gecko = {};
+for (const [chain, name] of Object.entries(GECKO)) {
+  for (let go = 0; ; go++) {
+    const r = await fetch(`https://tokens.coingecko.com/${name}/all.json`);
+    if (r.ok) { gecko[chain] = (await r.json()).tokens; break; }
+    if (r.status !== 429 || go === 3) throw new Error(`${chain}: the CoinGecko list returned HTTP ${r.status}`);
+    await new Promise((s) => setTimeout(s, 8000));
+  }
+  await new Promise((s) => setTimeout(s, 400));
+}
+
 const chains = {};
 await Promise.all(Object.entries(CHAIN_ID).map(async ([chain, id]) => {
-  const by = new Map();
-  for (const t of all) {
+  const by = new Map(), same = LP.tokens.NATIVE[chain].same;
+  for (const t of all.concat(gecko[chain] || [])) {
     const a = String(t.address).toLowerCase();
-    if (t.chainId !== id || !/^0x[0-9a-f]{40}$/.test(a) || NATIVE.has(a) || by.has(a)) continue;
+    if (t.chainId !== id || !/^0x[0-9a-f]{40}$/.test(a) || a === same || by.has(a) || receipts.has(chain + ':' + a)) continue;
     if (!/^[\x21-\x7e]{1,24}$/.test(t.symbol)) continue;
     by.set(a, [a, t.symbol, t.decimals]);
   }
-  const list = [...by.values()];
+  let list = [...by.values()];
+  if (GECKO[chain]) {
+    const usd = await LP.positions.tokenPrices(chain, list.map((t) => t[0]));
+    list = list.filter((t) => usd[t[0]]);
+  }
   const dec = await LP.tokens.multicall(chain, list.map(([to]) => ({ to, data: '0x313ce567' })));
-  const good = list.filter((t, i) => dec[i] !== null && Number(dec[i]) === t[2]);
+  /*
+   * Some chains give their own coin a token address too, and listing it would count it twice. It is
+   * the one whose balance always equals the coin's, so ask about an address that holds plenty: the
+   * contract that wraps the coin.
+   */
+  const rich = LP.tokens.NATIVE[chain].wrapped, who = '0x70a08231' + rich.slice(2).padStart(64, '0');
+  const [coin, ...held] = await LP.tokens.multicall(chain, [{ to: '0xcA11bde05977b3631167028862bE2a173976CA11',
+    data: '0x4d2301cc' + rich.slice(2).padStart(64, '0') }].concat(list.map(([to]) => ({ to, data: who }))));
+  const mirror = (i) => coin > 0n && held[i] !== null && held[i] === coin;
+  const good = list.filter((t, i) => dec[i] !== null && Number(dec[i]) === t[2] && !mirror(i));
+  list.forEach((t, i) => { if (mirror(i)) console.log(`${chain}: ${t[1]} ${t[0]} is the chain's own coin`); });
   console.log(`${chain}: ${good.length} kept, ${list.length - good.length} dropped`,
     list.filter((t) => !good.includes(t)).slice(0, 8).map((t) => t[1]).join(', '));
   if (good.length < list.length * 0.8) throw new Error(`${chain}: too many dropped to trust this run`);

@@ -39,11 +39,43 @@ LP.positions = (function () {
     eth: 'https://ethereum-rpc.publicnode.com',
     arbitrum: 'https://arbitrum-one-rpc.publicnode.com',
     optimism: 'https://optimism-rpc.publicnode.com',
-    polygon_pos: 'https://polygon-bor-rpc.publicnode.com'
+    polygon_pos: 'https://polygon-bor-rpc.publicnode.com',
+    robinhood: 'https://robinhood-rpc.publicnode.com',
+    hyperevm: 'https://rpc.hyperliquid.xyz/evm',
+    monad: 'https://rpc1.monad.xyz',
+    arc: 'https://arc-rpc.publicnode.com',
+    avax: 'https://avalanche-c-chain-rpc.publicnode.com',
+    plasma: 'https://rpc.plasma.to',
+    'x-layer': 'https://rpc.xlayer.tech',
+    ink: 'https://ink-rpc.publicnode.com',
+    xdai: 'https://gnosis-rpc.publicnode.com',
+    mantle: 'https://mantle-rpc.publicnode.com',
+    'world-chain': 'https://worldchain-mainnet.g.alchemy.com/public',
+    unichain: 'https://unichain-rpc.publicnode.com',
+    berachain: 'https://berachain-rpc.publicnode.com',
+    linea: 'https://linea-rpc.publicnode.com',
+    celo: 'https://celo-rpc.publicnode.com',
+    sonic: 'https://sonic-rpc.publicnode.com',
+    zksync: 'https://mainnet.era.zksync.io',
+    soneium: 'https://soneium-rpc.publicnode.com',
+    scroll: 'https://scroll-rpc.publicnode.com',
+    opbnb: 'https://opbnb-rpc.publicnode.com'
   };
   /* Asked when the first one fails. On 2026-12-26 Base's own node took ten times as long over the
    * same eighty calls and refused some of them, which is why it is second. */
-  const BACKUP = { base: 'https://mainnet.base.org', bsc: 'https://bsc-dataseed.binance.org' };
+  const BACKUP = {
+    base: 'https://mainnet.base.org', bsc: 'https://bsc-dataseed.binance.org',
+    hyperevm: 'https://rpc.hypurrscan.io', monad: 'https://rpc.monad.xyz',
+    avax: 'https://api.avax.network/ext/bc/C/rpc', 'x-layer': 'https://xlayerrpc.okx.com',
+    ink: 'https://rpc-gel.inkonchain.com', xdai: 'https://rpc.gnosischain.com', mantle: 'https://rpc.mantle.xyz',
+    unichain: 'https://mainnet.unichain.org', berachain: 'https://rpc.berachain.com', linea: 'https://rpc.linea.build',
+    celo: 'https://forno.celo.org', sonic: 'https://rpc.soniclabs.com', soneium: 'https://rpc.soneium.org',
+    scroll: 'https://rpc.scroll.io', opbnb: 'https://opbnb-mainnet-rpc.bnbchain.org'
+  };
+
+  /* The most questions these take in one batch, measured on 2026-12-27. The others take twenty. */
+  const MAX_BATCH = { 'https://rpc.xlayer.tech': 10, 'https://xlayerrpc.okx.com': 10,
+    'https://mainnet.unichain.org': 10, 'https://rpc.scroll.io': 10, 'https://rpc.mantle.xyz': 5 };
 
   /*
    * Concentrated-liquidity position managers. Each holds positions as NFTs with the same
@@ -52,6 +84,9 @@ LP.positions = (function () {
    *
    * Slipstream differs in one field: where the others return the fee, it returns the tick
    * spacing, and the fee has to be asked of the pool.
+   *
+   * From Robinhood Chain down, every manager was checked on 2026-12-27 by taking ten of its real
+   * positions and following each one to a pool with a live price.
    */
   const UNI = '0x1F98431c8aD98523631AE4a59f267346ea31F984';
   const CAKE = '0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865';
@@ -65,6 +100,9 @@ LP.positions = (function () {
   const CLOSED = '2026-10-22';
   const aero = (factory) => ({ name: 'Aero', address: '0x4857DB576eE0e45F10525eC59527BfD10beeC60b',
     factory, slipstream: true });
+  const uni = (address, factory) => ({ name: 'Uniswap v3', address, factory });
+  const sushi = (address, factory) => ({ name: 'SushiSwap v3', address, factory });
+  const cake = { name: 'PancakeSwap v3', address: CAKE_NPM, factory: CAKE };
   const old = (name, address, factory) => ({ name, address, factory, slipstream: true, closed: CLOSED });
 
   const MANAGERS = {
@@ -100,7 +138,59 @@ LP.positions = (function () {
     ],
     polygon_pos: [
       { name: 'Uniswap v3', address: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88', factory: UNI }
-    ]
+    ],
+    robinhood: [
+      uni('0x73991a25c818bf1f1128deaab1492d45638de0d3', '0x1f7d7550b1b028f7571e69a784071f0205fd2efa'),
+      aero('0xc63d7338c178e805c544b8f897066bd3bbcbe136'),
+      cake
+    ],
+    hyperevm: [
+      { name: 'Project X', address: '0xead19ae861c29bbb2101e834922b2feee69b9091', factory: '0xff7b3e8c00e57ea31477c32a5b52a58eea47b072' },
+      { name: 'HyperSwap v3', address: '0x6eda206207c09e5428f281761ddc0d300851fbc8', factory: '0xb1c0fa0b789320044a6f623cfe5ebda9562602e3' }
+    ],
+    monad: [uni('0x7197e214c0b767cfb76fb734ab638e2c192f4e53', '0x204faca1764b154221e35c0d20abb3c525710498'), cake],
+    arc: [
+      uni('0x39654a85a4c05127f5fd6ed22caec077a0fb1377', '0xf0db7b58379503491d857db50ac9ece64c653918'),
+      aero('0x7f83235643181e440433400a027618cd50879751')
+    ],
+    avax: [
+      uni('0x655c406ebfa14ee2006250925e54ec43ad184f8b', '0x740b1c1de25031c31ff4fc9a62f554a55cdc1bad'),
+      sushi('0x18350b048ab366ed601ffdbc669110ecb36016f3', '0x3e603c14af37ebdad31709c4f848fc6ad5bec715')
+    ],
+    plasma: [uni('0x743e03cceb4af2efa3cc76838f6e8b50b63f184c', '0xcb2436774c3e191c85056d248ef4260ce5f27a9d')],
+    'x-layer': [uni('0x315e413a11ab0df498ef83873012430ca36638ae', '0x4b2ab38dbf28d31d467aa8993f6c2585981d6804')],
+    ink: [
+      uni('0xc0836e5b058bbe22ae2266e1ac488a1a0fd8dce8', '0x640887a9ba3a9c53ed27d0f7e8246a4f933f3424'),
+      aero('0x7660bf2adefc687c22906112ca323d60a00358cf')
+    ],
+    xdai: [
+      uni('0xae8fbe656a77519a7490054274910129c9244fa3', '0xe32f7dd7e3f098d518ff19a22d5f028e076489b1'),
+      sushi('0xab235da7f52d35fb4551afba11bfb56e18774a65', '0xf78031cbca409f2fb6876bdfdbc1b2df24cf9bef')
+    ],
+    mantle: [
+      { name: 'Agni', address: '0x218bf598d1453383e2f4aa7b14ffb9bfb102d637', factory: '0x25780dc8fc3cfbd75f33bfdab65e969b603b2035' },
+      { name: 'FusionX v3', address: '0x5752f085206ab87d8a5ef6166779658add455774', factory: '0x530d2766d1988cc1c000c8b7d00334c14b69ad71' }
+    ],
+    'world-chain': [uni('0xec12a9f9a09f50550686363766cc153d03c27b5e', '0x7a5028bda40e7b173c278c5342087826455ea25a')],
+    unichain: [uni('0x943e6e07a7e8e791dafc44083e54041d743c46e9', '0x1f98400000000000000000000000000000000003')],
+    berachain: [{ name: 'Kodiak v3', address: '0xfe5e8c83ffe4d9627a75eaa7fee864768db989bd', factory: '0xd84cbf0b02636e7f53db9e5e45a616e05d710990' }],
+    linea: [
+      cake,
+      uni('0x4615c383f85d0a2bbed973d83ccecf5cb7121463', '0x31fafd4889fa1269f7a13a66ee0fb458f27d72a9'),
+      sushi('0x80c7dd17b01855a6d2347444a0fcc36136a314de', '0xc35dadb65012ec5796536bd9864ed8773abc74c4')
+    ],
+    celo: [uni('0x3d79edaabc0eab6f08ed885c05fc0b014290d95a', '0xafe208a311b21f13ef87e33a90049fc17a7acdec')],
+    sonic: [
+      uni('0x743e03cceb4af2efa3cc76838f6e8b50b63f184c', '0xcb2436774c3e191c85056d248ef4260ce5f27a9d'),
+      sushi('0x0389879e0156033202c44bf784ac18fc02edee4f', '0x46b3fdf7b5cde91ac049936bf0bdb12c5d22202e')
+    ],
+    zksync: [uni('0x0616e5762c1e7dc3723c50663df10a162d690a86', '0x8fda5a7a8dca67bbcdd10f02fa0649a937215422')],
+    soneium: [uni('0x56c1205b0244332011c1e866f4ea5384eb6bfa2c', '0x42ae7ec7ff020412639d443e245d936429fbe717')],
+    scroll: [
+      uni('0xb39002e4033b162fac607fc3471e205fa2ae5967', '0x70c62c8b8e801124a4aa81ce07b637a3e83cb919'),
+      sushi('0x0389879e0156033202c44bf784ac18fc02edee4f', '0x46b3fdf7b5cde91ac049936bf0bdb12c5d22202e')
+    ],
+    opbnb: [cake]
   };
 
   /*
@@ -184,7 +274,9 @@ LP.positions = (function () {
     // Only a limit is worth waiting out; anything else would fail the same way again.
     const nodes = [RPC[chain], BACKUP[chain], RPC[chain], RPC[chain]].filter((u, n) => u || n !== 1);
     for (let attempt = 0; ; attempt++) {
-      try { return await batchOnce(chain, calls, chunk, nodes[attempt]); } catch (e) {
+      // A public node can hang for fifteen seconds and then answer. With another to ask, don't wait.
+      const patience = attempt === 0 && BACKUP[chain] ? 5000 : 20000;
+      try { return await batchOnce(chain, calls, chunk, nodes[attempt], patience); } catch (e) {
         const next = nodes[attempt + 1];
         if (!next) throw e;
         if (next !== nodes[attempt] && next === BACKUP[chain]) continue;
@@ -194,9 +286,10 @@ LP.positions = (function () {
     }
   }
 
-  async function batchOnce(chain, calls, chunk, url) {
+  async function batchOnce(chain, calls, chunk, url, patience) {
     if (!url) throw new Error('No public RPC configured for ' + chain + '.');
     const out = new Array(calls.length).fill(null);
+    chunk = Math.min(chunk, MAX_BATCH[url] || chunk);
 
     for (let i = 0; i < calls.length; i += chunk) {
       const slice = calls.slice(i, i + chunk);
@@ -207,6 +300,7 @@ LP.positions = (function () {
       let res;
       try {
         res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },
+          signal: typeof AbortSignal === 'undefined' ? undefined : AbortSignal.timeout(patience),
           body: JSON.stringify(body) });
       } catch (e) {
         throw new Error('Could not reach the ' + chain + ' RPC. ' + (e.message || ''));
@@ -275,8 +369,9 @@ LP.positions = (function () {
       if (!count) continue;
 
       const take = Math.min(count, MAX_NFTS);
+      // The newest, because an address with hundreds has mostly closed ones at the start.
       const idCalls = [];
-      for (let i = 0; i < take; i++) {
+      for (let i = count - take; i < count; i++) {
         idCalls.push({ to: m.address, data: SEL.tokenOfOwnerByIndex + padAddr(owner) + padNum(i) });
       }
       const ids = (await batchCall(chain, idCalls))
@@ -354,7 +449,8 @@ LP.positions = (function () {
       const { to, m } = mine[i];
       if (!lists[i]) throw new Error('a farm would not list its positions');
       const total = Number(toBig(word(lists[i], 1)));
-      const ids = Array.from({ length: Math.min(total, MAX_NFTS) }, (_, k) => toBig(word(lists[i], 2 + k)));
+      const shown = Math.min(total, MAX_NFTS);
+      const ids = Array.from({ length: shown }, (_, k) => toBig(word(lists[i], 2 + total - shown + k)));
       found.push(...await readIds(chain, m, ids, (id) => ({
         staked: true, holder: to,
         // The farm keeps the swap fees and pays the owner in its token instead.
@@ -414,6 +510,40 @@ LP.positions = (function () {
   const DS_CHAIN = { base: 'base', bsc: 'bsc', eth: 'ethereum', arbitrum: 'arbitrum',
     optimism: 'optimism', polygon_pos: 'polygon' };
 
+  /*
+   * The newer chains take their prices from DefiLlama instead. A handful of thin markets is easy to
+   * get wrong: on 2026-12-27 DexScreener's only market for ether on Scroll said $429,616, and its
+   * deepest one for CELO said $907 against five cents. DefiLlama scores how sure it is of each
+   * price, and one it is not sure of is left out.
+   */
+  const LLAMA = { robinhood: 'robinhood', hyperevm: 'hyperliquid', monad: 'monad', arc: 'arc', avax: 'avax',
+    plasma: 'plasma', 'x-layer': 'xlayer', ink: 'ink', xdai: 'xdai', mantle: 'mantle', 'world-chain': 'wc',
+    unichain: 'unichain', berachain: 'berachain', linea: 'linea', celo: 'celo', sonic: 'sonic', zksync: 'era',
+    soneium: 'soneium', scroll: 'scroll', opbnb: 'op_bnb' };
+  const SURE = 0.9;
+
+  async function llamaPrices(chain, want, errors) {
+    const out = {};
+    const get = async (list) => {
+      const res = await fetch('https://coins.llama.fi/prices/current/' + list.map((t) => LLAMA[chain] + ':' + t).join(','));
+      if (!res.ok) throw new Error('prices returned HTTP ' + res.status);
+      return (await res.json()).coins || {};
+    };
+    for (let i = 0; i < want.length; i += 60) {
+      const part = want.slice(i, i + 60);
+      try {
+        const coins = await get(part).catch(() => new Promise((r) => setTimeout(r, 1000)).then(() => get(part)));
+        for (const [k, c] of Object.entries(coins)) {
+          if (c.price > 0 && c.confidence >= SURE) out[k.split(':').pop().toLowerCase()] = { usd: c.price, depth: Infinity };
+        }
+      } catch (e) {
+        if (!errors) throw e;
+        errors.push('Some dollar values are missing: ' + (e.message || e));
+      }
+    }
+    return out;
+  }
+
   const MAX_SINGLES = 20;
 
   /**
@@ -429,6 +559,7 @@ LP.positions = (function () {
   async function tokenPrices(chain, tokens, errors) {
     const out = {};
     const want = [...new Set(tokens.map((t) => t.toLowerCase()))];
+    if (LLAMA[chain]) return llamaPrices(chain, want, errors);
     const take = (t, usd, depth) => {
       t = String(t || '').toLowerCase();
       if (want.includes(t) && usd > 0 && isFinite(usd) && (!out[t] || depth > out[t].depth)) out[t] = { usd, depth };
@@ -512,13 +643,29 @@ LP.positions = (function () {
       pay[c] = await tokenPrices(c, farmed.filter((p) => p.reward.chain === c).map((p) => p.reward.address), errors || []);
     }
 
+    /*
+     * A token only its own pool will price is worth no more than the other side can pay for it. On
+     * 2026-12-27 a position in a coin nobody trades came out at $249,976 this way, so what the pool
+     * holds of the token that does have a price is read as well, and is the most it can count for.
+     */
+    const known = (t) => (usd[t] || {}).usd > 0;
+    const lone = live.filter((p) => known(p.token0) !== known(p.token1));
+    const paid = lone.length ? await batchCall(chain, lone.map((p) => ({
+      to: known(p.token0) ? p.token0 : p.token1, data: SEL.balanceOf + padAddr(p.pool) }))) : [];
+    lone.forEach((p, i) => {
+      const t = known(p.token0) ? p.token0 : p.token1;
+      p.canPay = paid[i] && dec[t] !== null ? Number(toBig(word(paid[i], 0))) / Math.pow(10, dec[t]) * usd[t].usd : 0;
+    });
+
     live.forEach((p, i) => {
       if (!slots[i] || dec[p.token0] === null || dec[p.token1] === null) return;
       const h = holdings(p, toBig(word(slots[i], 0)), toInt24(word(slots[i], 1)),
         dec[p.token0], dec[p.token1]);
       if (!h) return;
       Object.assign(p, h);
-      const $ = dollarPrices((usd[p.token0] || {}).usd, (usd[p.token1] || {}).usd, h.price);
+      let $ = dollarPrices((usd[p.token0] || {}).usd, (usd[p.token1] || {}).usd, h.price);
+      if ($ && p.canPay !== undefined &&
+        (known(p.token0) ? h.amount1 * $.usd1 : h.amount0 * $.usd0) > p.canPay) $ = null;
       p.usd0 = $ ? $.usd0 : null;
       p.usd1 = $ ? $.usd1 : null;
       p.valueUsd = $ ? h.amount0 * $.usd0 + h.amount1 * $.usd1 : null;
@@ -568,6 +715,7 @@ LP.positions = (function () {
     const base = addr(pool.baseTokenId), quote = addr(pool.quoteTokenId);
     if (!/^0x[0-9a-f]{40}$/.test(base) || !/^0x[0-9a-f]{40}$/.test(quote)) return null;
 
+    if (v4 && !STATE_VIEW[chain]) return null;
     const id = v4 ? pool.address.slice(2) : '';
     const to = v4 ? STATE_VIEW[chain] : pool.address;
     const res = await batchCall(chain, [
@@ -871,6 +1019,6 @@ LP.positions = (function () {
 
   const chains = () => Object.keys(RPC);
 
-  return { scan, scanAll, batchCall, tokenPrices, depth, tryDepth, STATE_VIEW, readChain, enrich, holdings, dollarPrices, holders, FARMS, scanConcentrated, scanFarms, scanLpTokens, candidatePools, resolveSymbols, decodeSymbol, chains, RPC, MANAGERS,
+  return { BACKUP, scan, scanAll, batchCall, tokenPrices, depth, tryDepth, STATE_VIEW, readChain, enrich, holdings, dollarPrices, holders, FARMS, scanConcentrated, scanFarms, scanLpTokens, candidatePools, resolveSymbols, decodeSymbol, chains, RPC, MANAGERS,
            MAX_NFTS, MAX_POOLS, _enc: { padAddr, padNum, word, toInt24, toBig } };
 })();

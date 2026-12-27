@@ -313,8 +313,8 @@ LP.handbook = (function () {
         total value suggests, and a deposit spread over every price earned that many times less than
         volume divided by TVL implies.</p>
         <p>The analyser reads this from the pool contract and shows it as <strong>Competition at this
-        price</strong>. It works for Uniswap v3 and v4, their forks, and Algebra pools on Ethereum,
-        Base, BSC, Arbitrum, OP Mainnet and Polygon. Anywhere else the fee figures are marked as an
+        price</strong>. It works for Uniswap v3 and v4, their forks, and Algebra pools on the 26 chains
+        the <a href="#scan">wallet page</a> reads, except that v4 is read on the six largest. Anywhere else the fee figures are marked as an
         upper limit and the pool gets no overall grade.</p>
         <p>One limit remains: it is today's figure, applied to past days as well, and it changes as
         others move their ranges.</p>
@@ -642,8 +642,10 @@ LP.handbook = (function () {
       title: 'Your wallet',
       body: `
         <p>Connect a wallet on the <a href="book.html">Book page</a>, or paste any address, and the
-        tool finds its concentrated liquidity positions on six chains at once: Ethereum, Base, BSC,
-        Arbitrum, OP Mainnet and Polygon. For each one it shows what it is worth, whether the price
+        tool finds its concentrated liquidity positions on 26 chains at once: Ethereum, Base, BSC,
+        Arbitrum, OP Mainnet, Polygon, Robinhood Chain, HyperEVM, Monad, Arc, Avalanche, Plasma,
+        X Layer, Ink, Gnosis, Mantle, World Chain, Unichain, Berachain, Linea, Celo, Sonic, ZKsync
+        Era, Soneium, Scroll and opBNB. For each one it shows what it is worth, whether the price
         is still inside its range, and the fees waiting to be collected.</p>
 
         <p>Press <strong>Analyse with my numbers</strong> and the analyser opens on that exact pool
@@ -659,8 +661,10 @@ LP.handbook = (function () {
         <h3>Where the numbers come from</h3>
         <p>Positions, ranges, pool prices and uncollected fees are read from the contracts through
         public nodes. The fee figure is what the contract says a collection would pay right now,
-        without collecting anything. Dollar prices come from DexScreener. If a token's quoted price
-        disagrees with the pool by more than double, the position is shown without a value.</p>
+        without collecting anything. Dollar prices come from DexScreener on the six
+        largest chains and DefiLlama on the rest. If a token's quoted price disagrees with the pool
+        by more than double, the position is shown without a value. So is one made of a token that
+        only its own pool prices, when the pool does not hold enough to pay for it.</p>
 
         <h3>Staked positions</h3>
         <p>Staking hands your position to a farm, so your wallet no longer holds it. The page asks
@@ -673,7 +677,7 @@ LP.handbook = (function () {
         again.</p>
 
         <h3>Lending</h3>
-        <p>Coins lent on Aave v3, Venus or Moonwell leave your wallet, and coins you borrow arrive
+        <p>Coins lent on Aave v3, Venus, Moonwell or Tydro, which is Aave on Ink, leave your wallet, and coins you borrow arrive
         in it looking like your own. The page reads both and takes what you owe off the total. It
         also says how far your collateral can fall against the debt before the protocol may sell
         it, and marks the loan when that is under 10%. The prices used are the protocol's, because
@@ -683,9 +687,9 @@ LP.handbook = (function () {
 
         <h3>Your other tokens</h3>
         <p>A chain cannot be asked what an address owns, only whether it owns a given token. So the
-        page checks about 2,200 tokens from the public Uniswap and PancakeSwap lists, the chain's
-        own coin, and both tokens of every pool you are in. A token needs a market with at least
-        $10,000 in it to be given a price. Below that it is listed, but left out of the total.</p>
+        page checks about 7,100 tokens from the public Uniswap, PancakeSwap and CoinGecko lists, the
+        chain's own coin, and both tokens of every pool you are in. A token needs a market with at least
+        $10,000 in it, or a price DefiLlama is sure of, to count. Below that it is listed, but left out of the total.</p>
 
         <h3>Day by day</h3>
         <p>Each time you open the page, that day's total is written down in your browser, and from
