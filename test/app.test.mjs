@@ -70,6 +70,8 @@ check('a Slipstream fork still sends the fee to voters', feeCase('up-slipstream'
 
 suite('links and ids from every network');
 {
+  const U = loadLP(['util']).util;
+  check('a vanishing amount of money is not written with an exponent', U.usd(4.68e-28) === '$0' && U.usd(0.000004) === '$0.00000400');
   const L = loadLP(['util', 'parse', 'api']);
   const at = (u) => { const t = L.parse.parseInput(u); return t.chain + ' ' + t.address; };
   const SOL = '8sLbNZoA1cfnvMJLPfp98ZLAnFSYCFApfJKMbiXNLwxj', SUI = '0x' + 'ab'.repeat(32);

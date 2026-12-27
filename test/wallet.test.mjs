@@ -40,6 +40,8 @@ suite('tokens — the bundled list');
   const rows = Object.entries(list.chains).flatMap(([c, l]) => l.map((t) => [c, ...t]));
   check('each entry is an address, a symbol and its decimals',
     rows.every(([, a, s, d]) => /^0x[0-9a-f]{40}$/.test(a) && /^[\x21-\x7e]{1,24}$/.test(s) && d >= 0 && d <= 36));
+  check('nothing but the coin itself is called USDC on Arc, where the copies are worth nothing',
+    !list.chains.arc.some((t) => t[1].toUpperCase() === 'USDC') && list.own.arc === coin.arc.same);
   check('no token is listed twice on a chain', new Set(rows.map((r) => r[0] + r[1])).size === rows.length);
   check('the chain coin is not also listed as a token', !rows.some((r) => /^0x0+1010$|^0x(dead){9}0000$/.test(r[1])));
 }

@@ -7,7 +7,9 @@
  * Working from a list also keeps out the scam tokens that get dropped into wallets.
  *
  * Those two barely cover the newer chains, so CoinGecko's list is added there, keeping only what
- * has a price: a token nobody can price adds a line to the page and nothing to the total.
+ * has a price: a token nobody can price adds a line to the page and nothing to the total. It lists
+ * copies as well. On 2026-12-27 Arc had two tokens called USDC worth a fraction of a cent, so one
+ * that takes a symbol from the other two lists has to be worth about the same.
  *
  *   node tools/token-list.mjs       writes data/tokens.json, about a minute
  */
@@ -49,6 +51,24 @@ for (const [chain, name] of Object.entries(GECKO)) {
   await new Promise((s) => setTimeout(s, 400));
 }
 
+/** What each symbol on the two careful lists is worth, wherever it is. */
+const LLAMA = { eth: 'ethereum', base: 'base', bsc: 'bsc', arbitrum: 'arbitrum' };
+const worth = new Map();
+const careful = all.flatMap((t) => { const c = Object.keys(LLAMA).find((k) => CHAIN_ID[k] === t.chainId);
+  return c && /^0x[0-9a-f]{40}$/i.test(t.address) ? [[LLAMA[c] + ':' + t.address.toLowerCase(), t.symbol.toUpperCase()]] : []; });
+for (let i = 0; i < careful.length; i += 480) {
+  await Promise.all([0, 1, 2, 3, 4, 5].map(async (k) => {
+    const part = careful.slice(i + k * 80, i + k * 80 + 80);
+    if (!part.length) return;
+    const r = await fetch('https://coins.llama.fi/prices/current/' + part.map((p) => p[0]).join(','));
+    if (!r.ok) throw new Error('reference prices returned HTTP ' + r.status);
+    const { coins } = await r.json();
+    for (const [key, symbol] of part) if (coins[key] && coins[key].confidence >= 0.9) worth.set(symbol, (worth.get(symbol) || []).concat(coins[key].price));
+  }));
+}
+if (worth.size < 300) throw new Error('too few reference prices to tell a copy from the real one');
+const copy = (symbol, usd) => { const w = worth.get(symbol.toUpperCase()); return !!w && !w.some((v) => usd > v / 2 && usd < v * 2); };
+
 const chains = {};
 await Promise.all(Object.entries(CHAIN_ID).map(async ([chain, id]) => {
   const by = new Map(), same = LP.tokens.NATIVE[chain].same;
@@ -62,6 +82,10 @@ await Promise.all(Object.entries(CHAIN_ID).map(async ([chain, id]) => {
   if (GECKO[chain]) {
     const usd = await LP.positions.tokenPrices(chain, list.map((t) => t[0]));
     list = list.filter((t) => usd[t[0]]);
+    const vetted = new Set(all.filter((t) => t.chainId === id).map((t) => String(t.address).toLowerCase()));
+    const fake = list.filter((t) => !vetted.has(t[0]) && copy(t[1], usd[t[0]].usd));
+    if (fake.length) console.log(`${chain}: ${fake.length} use another token's symbol: ${fake.slice(0, 12).map((t) => t[1]).join(', ')}`);
+    list = list.filter((t) => !fake.includes(t));
   }
   const dec = await LP.tokens.multicall(chain, list.map(([to]) => ({ to, data: '0x313ce567' })));
   /*
@@ -82,6 +106,9 @@ await Promise.all(Object.entries(CHAIN_ID).map(async ([chain, id]) => {
 }));
 
 const ordered = Object.fromEntries(Object.keys(CHAIN_ID).map((c) => [c, chains[c]]));
-await writeFile(OUT, JSON.stringify({ asOf: new Date().toISOString().slice(0, 10), chains: ordered })
+await writeFile(OUT, JSON.stringify({ asOf: new Date().toISOString().slice(0, 10),
+  // The coin itself, where it has a token address. Not on the lists, but certainly genuine.
+  own: Object.fromEntries(Object.keys(CHAIN_ID).filter((c) => LP.tokens.NATIVE[c].same).map((c) => [c, LP.tokens.NATIVE[c].same])),
+  chains: ordered })
   .replace(/\],\[/g, '],\n[') + '\n');
 console.log('wrote', OUT);

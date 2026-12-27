@@ -75,6 +75,13 @@ suite('search — names and pools');
     if (url === 'data/market.json') return ok({ asOf: '2026-12-27', categories: ['Dexs', 'Lending'],
       chains: [['Ethereum', 9e10, 'ETH'], ['Base', 5e9, '']],
       protocols: [['Aave V3', 1, 1e10, [0, 1]], ['Based Money', 0, 9e9, [1]], ['Morpho Blue', 1, 4e9, [1]], ["JPEG'd", 1, 10, [0], 'jpegd']] });
+    if (url === 'data/tokens.json') return ok({ chains: { eth: [['0x11', 'MORPHO', 18], ['0xbb', 'WETH', 18]] } });
+    if (url.includes('q=morpho')) return ok({ pairs: [
+      pair({ pairAddress: '0xE1', chainId: 'solana', baseToken: { address: 'Copy', symbol: 'MORPHO', name: 'Morpho' }, liquidity: { usd: 4.1e8 }, volume: { h24: 1.03e6 } }),
+      pair({ pairAddress: '0xE2', baseToken: { address: '0x11', symbol: 'MORPHO', name: 'Morpho' }, liquidity: { usd: 4.3e5 }, volume: { h24: 5e5 } })] });
+    if (url.includes('q=wif')) return ok({ pairs: [
+      pair({ pairAddress: '0xE3', baseToken: { address: '0x11', symbol: 'WIF', name: 'wif' }, liquidity: { usd: 2e3 }, volume: { h24: 1e3 } }),
+      pair({ pairAddress: '0xE4', chainId: 'solana', baseToken: { address: 'Hat', symbol: 'WIF', name: 'wif' }, liquidity: { usd: 9e6 }, volume: { h24: 5e6 } })] });
     if (url.includes('dexscreener')) return ok({ pairs: [
       pair({ pairAddress: '0xF1', liquidity: { usd: 2e9 }, volume: { h24: 1e5 }, chainId: 'solana', baseToken: { address: 'FakeMint', symbol: 'PEPE', name: 'Pepe' } }),
       pair({ pairAddress: '0xF2' }), pair({ pairAddress: '0xF3', liquidity: { usd: 9e6 }, volume: { h24: 20 } })] });
@@ -94,6 +101,10 @@ suite('search — names and pools');
   check('ranked by the smaller of money and trades', r.pools[0].address === '0xf2');
   check('billions that nobody trades come last, and are marked', r.pools[3].network === 'solana' && r.pools[3].hollow && r.tokens[r.tokens.length - 1].hollow);
   check('a token is one row per chain', r.tokens.length === 3);
+  const m = await M.pools('morpho', false);
+  check('a copy that fakes its trades as well does not come before the listed token', m.tokens[0].address === '0x11' && m.tokens[0].listed &&
+    m.pools[0].address === '0xe2' && !m.tokens[1].listed);
+  check('being listed is not everything: a tiny listed token stays below a far busier one', (await M.pools('wif', false)).tokens[0].address === 'Hat');
   gtDown = true;
   const one = await M.pools('pepe two', true);
   check('one source failing leaves the other, and says so', one.pools.length === 3 && one.problems.join() === 'GeckoTerminal');

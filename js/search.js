@@ -77,11 +77,11 @@ LP.search = (function () {
         <td class="num">${n.project[p.slug] ? `<a href="farm.html#q=${encodeURIComponent(p.slug)}">${u.int(n.project[p.slug])}</a>` : 'None'}</td></tr>`,
         as ? `Value held as of ${as}, from DefiLlama.` : '')}
       ${live ? section('tokens', 'Tokens', live.tokens, [['Token'], ['Chain'], ['Address'], ['Price', 1], ['24 hours', 1], ['In pools', 1], ['Traded, 24 hours', 1]], (t) => `<tr>
-        <td><strong><a href="#s=${encodeURIComponent(t.address)}">${esc(t.symbol || '')}</a></strong>${t.name && t.name !== t.symbol ? `<div class="ex-big">${esc(t.name)}</div>` : ''}</td>
+        <td><strong><a href="#s=${encodeURIComponent(t.address)}">${esc(t.symbol || '')}</a></strong>${t.listed ? ' <span class="pill good">listed</span>' : ''}${t.name && t.name !== t.symbol ? `<div class="ex-big">${esc(t.name)}</div>` : ''}</td>
         <td>${esc(chainName(t.network))}</td><td title="${esc(t.address)}">${esc(brief(t.address))}</td>
         <td class="num">${t.priceUsd === null ? '' : '$' + u.price(t.priceUsd)}</td><td class="num">${change(t.change)}</td>
         <td class="num">${held(t)}</td><td class="num">${money(t.volume)}</td></tr>`,
-        'Anyone can give a token any name, so check the address before you buy. The busiest come first.') : ''}
+        'Anyone can give a token any name, so check the address before you buy. Listed means it is on the public token list of Uniswap, PancakeSwap or CoinGecko. Real tokens can be missing from those, mostly on Solana and other chains the wallet page does not read.') : ''}
       ${live ? section('pools', 'Pools', live.pools, [['Pool'], ['Chain'], ['Exchange'], ['In the pool', 1], ['Traded, 24 hours', 1], ['']], (p) => `<tr>
         <td><strong>${esc(p.base.symbol || '')} / ${esc(p.quote.symbol || '')}</strong></td>
         <td>${esc(chainName(p.network))}</td><td>${esc(words(String(p.dex || '')))} ${esc(p.label)}</td>

@@ -614,7 +614,8 @@ LP.handbook = (function () {
         Press <strong>Analyse</strong> beside a pool to open it in the analyser.</p>
         <p>Anyone can create a token with any name. Results are ranked by the smaller of what a pool
         holds and what trades through it, because either figure alone is cheap to fake, and a large
-        pool that hardly trades is marked. Check the address against the project's own site.</p>
+        pool that hardly trades is marked. Tokens on the public lists of Uniswap, PancakeSwap or
+        CoinGecko are marked <em>listed</em> and count for more, because a determined copy fakes both. Check the address against the project's own site.</p>
 
         <h3>Browse</h3>
 

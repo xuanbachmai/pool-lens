@@ -16,7 +16,7 @@ LP.util = (function () {
     if (compact && abs >= 1e6) return '$' + (n / 1e6).toFixed(2) + 'M';
     if (compact && abs >= 1e3) return '$' + (n / 1e3).toFixed(1) + 'K';
     if (abs >= 1) return '$' + n.toFixed(2);
-    if (abs === 0) return '$0';
+    if (abs < 1e-6) return '$0';          // 4.68e-28 dollars is nothing, and reads like a fault
     return '$' + n.toPrecision(3);
   }
 
